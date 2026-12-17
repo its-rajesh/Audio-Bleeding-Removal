@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cleanbleed"
+version = "0.1.0"
+description = "Model-agnostic offline post-filter for multitrack microphone bleed reduction"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10"]
+license = {text = "MIT"}
+
+[project.urls]
+Repository = "https://github.com/its-rajesh/Audio-Bleeding-Removal"
+
+[project.scripts]
+cleanbleed = "cleanbleed.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
