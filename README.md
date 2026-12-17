@@ -23,23 +23,18 @@ I developed several bleeding removal models and compared their performance again
 |[f-UNet]()| 6.50 | 9.84 | 10.85 | 10.32 | 9.38 | 
 |[df-UNet]()| 6.50 | 9.84 | 10.85 | 10.32 | 11.54 |
 |[df-UNet-GAT]()| 16.50 | 19.84 | 20.85 | 20.32 | __21.54__ |
+*linear mixtures only
 
 
-Note: The 'Optimization*' model works only for limited setups (linear mixtures). All proposed models have been submitted for publication, and separate links and codes will be provided soon.
+## CleanBleed
 
+[CleanBleed](cleanbleed/README.md) is a model-agnostic offline post-filter for aligned close-microphone recordings and initial source estimates or compatible time-frequency masks. It provides a Python API and command-line interface, with adjustable residual and spatial suppression and optional target-specific refinement.
 
-### Listening Test
-
-To be updated...
-[Demo Site](https://sites.google.com/view/inmir/)
-
-### Publications:
-
-[1] Rajesh R and Padmanabhan Rajan, "Neural Networks for Interference Reduction in Multi-Track Recordings," 2023 IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA), New Paltz, NY, USA, 2023, pp. 1-5, doi: 10.1109/WASPAA58266.2023.10248133. [PAPER](https://ieeexplore.ieee.org/document/10248133) | [CODE](https://github.com/its-rajesh/IRMR)
-
-[2] Rajesh R and Padmanabhan Rajan, "Bleeding Removal in Music Signals Via Optimization" (in Review)
-
-[3] Rajesh R and Padmanabhan Rajan, "GIRNet: Graph-based Interference Reduction Network for Live Recordings," (in Review)
+```bash
+cd cleanbleed
+python -m pip install .
+cleanbleed --help
+```
 
 ## License
 This project is licensed under the MIT License - see the [LICENSE](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/cde41b94a1be385efc46888a04b30a7b82c33375/LICENSE) file for details.
