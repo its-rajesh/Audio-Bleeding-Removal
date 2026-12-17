@@ -23,23 +23,8 @@ I developed several bleeding removal models and compared their performance again
 |[f-UNet]()| 6.50 | 9.84 | 10.85 | 10.32 | 9.38 | 
 |[df-UNet]()| 6.50 | 9.84 | 10.85 | 10.32 | 11.54 |
 |[df-UNet-GAT]()| 16.50 | 19.84 | 20.85 | 20.32 | __21.54__ |
+*linear mixtures only
 
-
-Note: The 'Optimization*' model works only for limited setups (linear mixtures). All proposed models have been submitted for publication, and separate links and codes will be provided soon.
-
-
-### Listening Test
-
-To be updated...
-[Demo Site](https://sites.google.com/view/inmir/)
-
-### Publications:
-
-[1] Rajesh R and Padmanabhan Rajan, "Neural Networks for Interference Reduction in Multi-Track Recordings," 2023 IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA), New Paltz, NY, USA, 2023, pp. 1-5, doi: 10.1109/WASPAA58266.2023.10248133. [PAPER](https://ieeexplore.ieee.org/document/10248133) | [CODE](https://github.com/its-rajesh/IRMR)
-
-[2] Rajesh R and Padmanabhan Rajan, "Bleeding Removal in Music Signals Via Optimization" (in Review)
-
-[3] Rajesh R and Padmanabhan Rajan, "GIRNet: Graph-based Interference Reduction Network for Live Recordings," (in Review)
 
 ## CleanBleed
 
