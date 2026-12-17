@@ -41,5 +41,15 @@ To be updated...
 
 [3] Rajesh R and Padmanabhan Rajan, "GIRNet: Graph-based Interference Reduction Network for Live Recordings," (in Review)
 
+## CleanBleed
+
+[CleanBleed](cleanbleed/README.md) is a model-agnostic offline post-filter for aligned close-microphone recordings and initial source estimates or compatible time-frequency masks. It provides a Python API and command-line interface, with adjustable residual and spatial suppression and optional target-specific refinement.
+
+```bash
+cd cleanbleed
+python -m pip install .
+cleanbleed --help
+```
+
 ## License
 This project is licensed under the MIT License - see the [LICENSE](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/cde41b94a1be385efc46888a04b30a7b82c33375/LICENSE) file for details.
