@@ -8,8 +8,10 @@ from scipy.signal import resample_poly
 
 def validate_audio(audio):
     x = np.asarray(audio)
-    if x.ndim != 2 or x.shape[0] < 2 or x.shape[1] < 2:
-        raise ValueError("Expected at least two synchronized microphone tracks: (channels, samples)")
+    if x.ndim == 1:
+        x = x[None, :]
+    if x.ndim != 2 or x.shape[0] < 1 or x.shape[1] < 2:
+        raise ValueError("Expected one or more synchronized microphone tracks: (channels, samples)")
     if not np.issubdtype(x.dtype, np.number) or np.iscomplexobj(x):
         raise ValueError("Audio must be real-valued")
     if not np.all(np.isfinite(x)):
@@ -48,8 +50,6 @@ def load_audio(paths):
         raise ValueError("All input tracks must have the same sample rate")
     if len(items) == 1:
         x = items[0][1]
-        if x.ndim != 2:
-            raise ValueError("A single input must be multichannel")
         return validate_audio(x.T), sr
     if any(x.ndim != 1 for _, x in items):
         raise ValueError("When multiple files are supplied, each must be mono")
@@ -65,7 +65,7 @@ def save_audio(path, audio, sample_rate):
     if path.suffix.lower() != ".wav":
         raise ValueError("Output must be WAV")
     path.parent.mkdir(parents=True, exist_ok=True)
-    wavfile.write(path, int(sample_rate), x.T)
+    wavfile.write(path, int(sample_rate), x[0] if len(x) == 1 else x.T)
 
 
 def resample(audio, source_rate, target_rate):

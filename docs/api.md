@@ -11,12 +11,12 @@ libraries without copying through temporary audio files.
 
 | Function | Return | Purpose |
 |---|---|---|
-| `load(paths)` | `(audio, sr)` | Read one multichannel WAV or an ordered list of same-rate mono WAV files. |
+| `load(paths)` | `(audio, sr)` | Read one mono or multichannel WAV or an ordered list of same-rate mono WAV files. |
 | `save(path, audio, sr)` | None | Write floating-point multichannel WAV. |
 | `debleed(audio, sr, model=..., model_options=..., postprocess=..., postprocess_options=...)` | NumPy array | Remove bleed with the selected model. |
 | `clean(audio, sample_rate, ...)` | `Result` | Same processing with raw model estimate and metadata. |
 | `postprocess_audio(mixture, estimate, method=..., **options)` | NumPy array | Apply only a postprocessor. |
-| `list_models()` | Tuple of ModelInfo | List available adapter names, status and descriptions. |
+| `list_models(channels=None, input_mode=None)` | Tuple of ModelInfo | List available adapter names, status, input mode and descriptions. |
 | `load_model(name, **options)` | Callable | Initialize a backend. |
 | `register_model(name, factory, description=...)` | None | Register an external model factory. |
 | `evaluate(reference, estimate, mixture=..., contributions=..., bleed_options=...)` | Dictionary | Reference-based per-channel metrics and before/after improvements. |
@@ -44,7 +44,7 @@ for filename in ("take1.wav", "take2.wav"):
   estimate; `Result.sample_rate`, `Result.model`, `Result.postprocess`:
   processing metadata; `Result.save(path)`: write WAV.
 
-GIRNet, LDWT and cGANIR adapters require compatible trained artifacts. See
+GIRNet, LDWT, CAE and cGANIR adapters require compatible trained artifacts. See
 the [model catalog](../README.md#model-catalog); no model automatically uses
 random weights or an unrelated model.
 
@@ -53,10 +53,12 @@ random weights or an unrelated model.
 Use `cleanbleed.metrics` for independent metrics:
 
 ```python
-from cleanbleed.metrics import si_sdr, sir_sar, sir_b, evaluate
+from cleanbleed.metrics import si_sdr, sdr, sir, sar, sir_sar, sir_b, evaluate
 ```
 
-All require synchronized references. SIR/SAR are ordered projection metrics;
+All require synchronized references. For mono with only the target reference, evaluate returns SI-SDR and SDR; with receiver-specific target and interference contributions it also returns SIR/SAR. SIR(B) requires multiple ordered reference tracks.
+
+GIRNet provides reference-free `Result.bleed_A` (unweighted window mean), `Result.bleed_A_windows` and `Result.bleed_A_times` (start/end seconds). These are the raw model predictions before postprocessing and are distinct from SIR(B). SIR/SAR are ordered projection metrics;
 receiver-specific contributions are preferable for reverberant mixtures.
 SIR(B) estimates an effective FIR bleed matrix; inspect its convergence and
 explained-energy diagnostics. Its filter length and delay limits are samples.

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import numpy as np
 from .audio import validate_audio, load_audio, save_audio
 from .dsp import residual_mask
-from .models import load_model
+from .models import load_model, check_model_input
 
 
 @dataclass
@@ -13,6 +13,9 @@ class Result:
     model: str
     postprocess: str
     raw_estimate: np.ndarray
+    bleed_A: np.ndarray | None = None
+    bleed_A_windows: np.ndarray | None = None
+    bleed_A_times: np.ndarray | None = None
 
     def save(self, path):
         save_audio(path, self.audio, self.sample_rate)
@@ -78,14 +81,22 @@ class Separator:
     def process(self, audio, sr=None):
         """Return a Result containing cleaned and raw estimates plus sample rate."""
         x, sr = _resolve_audio(audio, sr)
-        y = validate_audio(self._predict(x, sr))
+        check_model_input(self.model, len(x))
+        graph = getattr(self._predict, "predict_with_graph", None)
+        A = times = None
+        if graph is None:
+            y = validate_audio(self._predict(x, sr))
+        else:
+            y, A, times = graph(x, sr)
+            y = validate_audio(y)
         if y.shape != x.shape:
             raise ValueError(f"Model output must be {x.shape}, got {y.shape}")
         out = postprocess_audio(x, y, method=self.postprocess, **self.postprocess_options)
-        return Result(out, sr, self.model, self.postprocess, y)
+        return Result(out, sr, self.model, self.postprocess, y,
+                      None if A is None else A.mean(axis=0), A, times)
 
     def debleed(self, audio, sr=None):
-        """Return only the cleaned waveform array, with input shape and order."""
+        """Return cleaned waveform as (channels, samples), preserving order."""
         return self.process(audio, sr).audio
 
     def __call__(self, audio, sr=None):

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanbleed"
-version = "0.2.0"
-description = "Ordered multitrack microphone bleed reduction and evaluation"
+version = "0.3.0"
+description = "Single-microphone and ordered multitrack microphone bleed reduction and evaluation"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -16,6 +16,7 @@ girnet = ["torch>=2.3"]
 ldwt = ["tensorflow>=2.15"]
 cganir = ["tensorflow>=2.15"]
 audio = ["soundfile>=0.12"]
+solo = ["tensorflow>=2.15", "librosa>=0.10"]
 
 [project.scripts]
 cleanbleed = "cleanbleed.cli:main"

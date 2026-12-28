@@ -29,6 +29,16 @@ def si_sdr(target, estimate):
     return _db(np.dot(projection, projection), np.sum((y-projection)**2))
 
 
+def sdr(target, estimate):
+    """Scale-dependent, unfiltered waveform SDR in dB (not BSS Eval SDR)."""
+    t, y = np.asarray(target, dtype=np.float64), np.asarray(estimate, dtype=np.float64)
+    if t.ndim != 1 or t.shape != y.shape or not np.isfinite(t).all() or not np.isfinite(y).all():
+        raise ValueError("Expected equal-length finite 1-D signals")
+    if np.dot(t,t) <= EPS:
+        return float("nan")
+    return _db(np.dot(t,t), np.sum((t-y)**2))
+
+
 def sir_sar(sources, estimate, target_index):
     """Instantaneous least-squares component SIR/SAR, as in GIRNet evaluation.
     sources: (sources, samples), ideally true receiver-specific contributions.
@@ -52,6 +62,16 @@ def sir_sar(sources, estimate, target_index):
     other = comp.sum(axis=0)-target
     fit = comp.sum(axis=0)
     return _db(np.sum(target**2), np.sum(other**2)), _db(np.sum(fit**2), np.sum((y-fit)**2))
+
+
+def sir(sources, estimate, target_index=0):
+    """Ordered instantaneous projection SIR in dB."""
+    return sir_sar(sources, estimate, target_index)[0]
+
+
+def sar(sources, estimate, target_index=0):
+    """Ordered instantaneous projection SAR in dB."""
+    return sir_sar(sources, estimate, target_index)[1]
 
 
 @dataclass
@@ -118,6 +138,8 @@ def sir_b(reference, estimate, *, filter_length=512, regularization=1e-3,
     if ref.shape != est.shape or not 1 <= filter_length <= ref.shape[-1] or regularization < 0 or max_delay < 0 or max_iter < 1:
         raise ValueError("Invalid dimensions or FIR fit parameters")
     c, n = ref.shape
+    if c < 2:
+        raise ValueError("SIR(B) requires at least two ordered clean source references")
     d = np.zeros((c, c), dtype=int)
     E = np.zeros((c, c))
     explained = np.full(c, np.nan)
@@ -149,23 +171,28 @@ def evaluate(reference, estimate, *, mixture=None, contributions=None, bleed_opt
     """
     ref = validate_audio(reference)
     sources = None if contributions is None else np.asarray(contributions)
-    if sources is not None and sources.shape != (ref.shape[0], ref.shape[0], ref.shape[1]):
-        raise ValueError("contributions must be (receiver, source, sample)")
+    if sources is not None and (sources.ndim != 3 or sources.shape[0]!=len(ref)
+                                or sources.shape[1]<max(2,len(ref)) or sources.shape[2]!=ref.shape[1]):
+        raise ValueError("contributions must be (receiver, source, sample), target on diagonal")
     def one(audio):
         y = validate_audio(audio)
         if ref.shape != y.shape:
             raise ValueError("Reference and estimate must have equal ordered shape")
-        sir, sar = zip(*(sir_sar(ref if sources is None else sources[i], y[i], i)
-                         for i in range(len(ref))))
-        b = sir_b(ref, y, **(bleed_options or {}))
-        return {"si_sdr": np.array([si_sdr(t, e) for t, e in zip(ref, y)]),
-                "sir": np.array(sir), "sar": np.array(sar), "sir_b": b.sir_db,
-                "bleed_matrix": b.B, "explained_percent": b.explained_percent,
-                "fir_converged": b.converged, "delays_samples": b.delays}
+        out = {"si_sdr": np.array([si_sdr(t,e) for t,e in zip(ref,y)]),
+               "sdr": np.array([sdr(t,e) for t,e in zip(ref,y)])}
+        if len(ref)>1 or sources is not None:
+            sir, sar = zip(*(sir_sar(ref if sources is None else sources[i], y[i], i)
+                             for i in range(len(ref))))
+            out.update(sir=np.array(sir), sar=np.array(sar))
+        if len(ref)>1:
+            b = sir_b(ref,y,**(bleed_options or {}))
+            out.update(sir_b=b.sir_db, bleed_matrix=b.B, explained_percent=b.explained_percent,
+                       fir_converged=b.converged, delays_samples=b.delays)
+        return out
     after = one(estimate)
-    result = {"after": after, "sir_sar_reference": "receiver_contributions" if sources is not None else "ordered_tracks_proxy"}
+    result = {"after": after, "sir_sar_reference": "receiver_contributions" if sources is not None else ("ordered_tracks_proxy" if len(ref)>1 else "unavailable")}
     if mixture is not None:
         before = one(mixture)
         result["before"] = before
-        result["improvement"] = {key: after[key]-before[key] for key in ("si_sdr", "sir", "sar", "sir_b")}
+        result["improvement"] = {key: after[key]-before[key] for key in ("si_sdr", "sdr", "sir", "sar", "sir_b") if key in after}
     return result

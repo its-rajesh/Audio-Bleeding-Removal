@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import numpy as np
 from scipy.signal import fftconvolve
-from cleanbleed import Separator, debleed, load, save, clean, evaluate, si_sdr, sir_sar, sir_b, postprocess_audio, load_audio, save_audio, list_models
+from cleanbleed import Separator, debleed, load, save, clean, evaluate, si_sdr, sdr, sir_sar, sir_b, postprocess_audio, load_audio, save_audio, list_models
 from cleanbleed.models import _segments, _rate_wrapper, load_model
 from cleanbleed.metrics import _fit_fir
 
@@ -118,6 +118,66 @@ class CleanBleedTests(unittest.TestCase):
             self.assertEqual(b.model, "test")
             self.assertEqual(b.sample_rate, 16000)
             loader.assert_called_once_with("test", checkpoint="test.pt")
+
+    def test_model_modes(self):
+        solo = {m.name for m in list_models(channels=1)}
+        multi = {m.name for m in list_models(channels=3)}
+        self.assertEqual(solo, {"cae", "cganir_solo", "spectral_subtraction"})
+        self.assertIn("girnet", multi)
+        self.assertNotIn("cae", multi)
+        with self.assertRaises(ValueError):
+            clean(self.mixture, 16000, model="cae", model_options={"predictor": lambda x,sr:x})
+        with self.assertRaises(ValueError):
+            load_model("cae")
+
+    def test_mono_metrics_and_io(self):
+        target = self.ref[0]
+        self.assertAlmostEqual(sdr(target, 2*target), 0., places=6)
+        self.assertGreater(si_sdr(target, 2*target), 80)
+        scores = evaluate(target, target, mixture=self.mixture[0])
+        self.assertEqual(set(scores["after"]), {"sdr","si_sdr"})
+        sources = self.ref[:2][None]
+        self.assertIn("sir", evaluate(target, self.mixture[0], contributions=sources)["after"])
+        with self.assertRaises(ValueError):
+            sir_b(target, target)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"mono.wav"
+            save(path,target,16000)
+            x,sr=load(path)
+            np.testing.assert_array_equal(x,target[None])
+            y = debleed(path,model="cae",model_options={"predictor":lambda x,sr:x})
+            np.testing.assert_array_equal(y,x)
+
+    def test_dsp_baselines(self):
+        M = np.eye(3)+.2*np.roll(np.eye(3),1,axis=0)
+        mixed = M@self.ref
+        recovered = debleed(mixed,16000,model="linear_unmix",model_options={"mixing_matrix":M})
+        np.testing.assert_allclose(recovered,self.ref,atol=1e-7)
+        y=debleed(self.mixture,16000,model="ratio_mask",model_options={"n_fft":128})
+        self.assertEqual(y.shape,self.mixture.shape)
+        self.assertTrue(np.isfinite(y).all())
+        y=debleed(self.mixture[0],16000,model="spectral_subtraction",
+                  model_options={"noise_interval":[0,.04],"n_fft":128})
+        self.assertEqual(y.shape,(1,2048))
+        self.assertTrue(np.isfinite(y).all())
+
+    def test_reference_free_graph_contract(self):
+        A=np.array([[[0,.2,.3],[.1,0,.4],[.5,.6,0]],
+                    [[0,.4,.5],[.3,0,.6],[.7,.8,0]]])
+        intervals=np.array([[0,.08],[.04,.128]])
+        def predict(x,sr):return x
+        predict.predict_with_graph=lambda x,sr:(x,A,intervals)
+        result=clean(self.mixture,16000,model="girnet",model_options={"predictor":predict})
+        np.testing.assert_allclose(result.bleed_A,A.mean(axis=0))
+        np.testing.assert_array_equal(result.bleed_A_windows,A)
+        np.testing.assert_array_equal(result.bleed_A_times,intervals)
+        self.assertIsNone(clean(self.mixture,16000,model=lambda x,sr:x).bleed_A)
+
+    def test_segment_time_indices(self):
+        intervals=[]
+        _segments(self.ref,512,lambda x:x,on_window=lambda a,b:intervals.append((a,b)))
+        self.assertEqual(intervals[0],(0,512))
+        self.assertEqual(intervals[-1][1],self.ref.shape[-1])
 
     def test_missing_weights_and_invalid_input(self):
         self.assertIn("cganir", [m.name for m in list_models()])
