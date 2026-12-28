@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from pathlib import Path
 import numpy as np
 from scipy.signal import fftconvolve
-from cleanbleed import clean, evaluate, si_sdr, sir_sar, sir_b, postprocess_audio, load_audio, save_audio, list_models
+from cleanbleed import Separator, debleed, load, save, clean, evaluate, si_sdr, sir_sar, sir_b, postprocess_audio, load_audio, save_audio, list_models
 from cleanbleed.models import _segments, _rate_wrapper, load_model
 from cleanbleed.metrics import _fit_fir
 
@@ -96,6 +96,28 @@ class CleanBleedTests(unittest.TestCase):
             with patch.dict("sys.modules", {"tensorflow": fake}):
                 fn = load_model("cganir", checkpoint=ckpt, native_sr=16000)
                 np.testing.assert_allclose(fn(self.ref, 16000), self.ref, atol=1e-7)
+
+    def test_public_array_api(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/"input.wav"
+            save(path, self.mixture, sr=16000)
+            x, sr = load(path)
+            options = {"n_fft": 128, "iterations": 2}
+            y = debleed(x, sr=sr, model="kamir", model_options=options)
+            result = clean(x, sr, model="kamir", model_options=options)
+            np.testing.assert_array_equal(y, result.audio)
+            self.assertEqual(y.shape, x.shape)
+
+    def test_reusable_separator_loads_once(self):
+        with patch("cleanbleed.pipeline.load_model", return_value=lambda x, sr: .5*x) as loader:
+            separator = Separator("test", model_options={"checkpoint": "test.pt"})
+            a = separator(self.mixture, 16000)
+            b = separator.process(self.ref, 16000)
+            np.testing.assert_array_equal(a, .5*self.mixture)
+            np.testing.assert_array_equal(b.audio, .5*self.ref)
+            self.assertEqual(b.model, "test")
+            self.assertEqual(b.sample_rate, 16000)
+            loader.assert_called_once_with("test", checkpoint="test.pt")
 
     def test_missing_weights_and_invalid_input(self):
         self.assertIn("cganir", [m.name for m in list_models()])

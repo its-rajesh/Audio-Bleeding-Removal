@@ -73,3 +73,16 @@ def resample(audio, source_rate, target_rate):
         return audio
     d = gcd(int(source_rate), int(target_rate))
     return resample_poly(audio, target_rate // d, source_rate // d, axis=-1).astype(np.float32)
+
+
+def load(paths):
+    """Load synchronized microphone recordings as (audio, sr).
+
+    The native sampling rate and channel order are preserved; no mono downmix.
+    """
+    return load_audio(paths)
+
+
+def save(path, audio, sr):
+    """Save an ordered (channels, samples) array as floating-point WAV."""
+    return save_audio(path, audio, sr)

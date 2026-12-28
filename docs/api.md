@@ -1,0 +1,72 @@
+# CleanBleed API
+
+Use synchronized, ordered close-microphone recordings. Each array is
+`(channels, samples)`, each channel corresponds to one intended source, and
+`sr` is the sampling rate in Hz. Neither file loading nor processing
+silently downmixes, independently peak-normalizes, or changes channel order.
+The functions accept NumPy arrays, which can be passed to and from other audio
+libraries without copying through temporary audio files.
+
+## Functional interface
+
+| Function | Return | Purpose |
+|---|---|---|
+| `load(paths)` | `(audio, sr)` | Read one multichannel WAV or an ordered list of same-rate mono WAV files. |
+| `save(path, audio, sr)` | None | Write floating-point multichannel WAV. |
+| `debleed(audio, sr, model=..., model_options=..., postprocess=..., postprocess_options=...)` | NumPy array | Remove bleed with the selected model. |
+| `clean(audio, sample_rate, ...)` | `Result` | Same processing with raw model estimate and metadata. |
+| `postprocess_audio(mixture, estimate, method=..., **options)` | NumPy array | Apply only a postprocessor. |
+| `list_models()` | Tuple of ModelInfo | List available adapter names, status and descriptions. |
+| `load_model(name, **options)` | Callable | Initialize a backend. |
+| `register_model(name, factory, description=...)` | None | Register an external model factory. |
+| `evaluate(reference, estimate, mixture=..., contributions=..., bleed_options=...)` | Dictionary | Reference-based per-channel metrics and before/after improvements. |
+
+The legacy public names `load_audio` and `save_audio` remain supported.
+
+## Reusable model
+
+Use `Separator` for batch inference or interactive work. The constructor
+initializes the backend once.
+
+```python
+import cleanbleed as cb
+
+separator = cb.Separator("kamir", model_options={"iterations": 5})
+for filename in ("take1.wav", "take2.wav"):
+    x, sr = cb.load(filename)
+    y = separator(x, sr)
+    cb.save(filename.replace(".wav", "-clean.wav"), y, sr)
+```
+
+- `separator(audio, sr)` or `separator.debleed(audio, sr)`: waveform array.
+- `separator.process(audio, sr)`: Result object.
+- `Result.audio`: processed output; `Result.raw_estimate`: pre-postprocessing
+  estimate; `Result.sample_rate`, `Result.model`, `Result.postprocess`:
+  processing metadata; `Result.save(path)`: write WAV.
+
+GIRNet, LDWT and cGANIR adapters require compatible trained artifacts. See
+the [model catalog](../README.md#model-catalog); no model automatically uses
+random weights or an unrelated model.
+
+## Evaluation module
+
+Use `cleanbleed.metrics` for independent metrics:
+
+```python
+from cleanbleed.metrics import si_sdr, sir_sar, sir_b, evaluate
+```
+
+All require synchronized references. SIR/SAR are ordered projection metrics;
+receiver-specific contributions are preferable for reverberant mixtures.
+SIR(B) estimates an effective FIR bleed matrix; inspect its convergence and
+explained-energy diagnostics. Its filter length and delay limits are samples.
+See the [evaluation notes](../README.md#evaluation) for assumptions.
+
+## Compatibility and development
+
+CleanBleed is still pre-1.0. The simple API is intended as the maintained
+interface; exact backend configuration and metrics should accompany published
+experimental results. Run the repository tests before releasing a model adapter.
+
+Examples: [file processing](../examples/basic.py) and
+[synthetic metric smoke test](../examples/metric_smoke.py).

@@ -24,24 +24,36 @@ For development: clone this repository and run `pip install -e .`. The package i
 ## Quick start
 
 ```python
-import cleanbleed
+import cleanbleed as cb
 
-result = cleanbleed.clean(
-    ["vocals.wav", "bass.wav", "drums.wav", "other.wav"],
-    model="kamir",
-    postprocess="none",
-)
-result.save("cleaned.wav")
-print(result.audio.shape, result.sample_rate)
+x, sr = cb.load(["vocals.wav", "bass.wav", "drums.wav", "other.wav"])
+y = cb.debleed(x, sr, model="kamir")
+cb.save("cleaned.wav", y, sr)
 ```
 
-One multichannel WAV or an explicit ordered list of mono WAVs is accepted. Python arrays use `(channels, samples)` and require a sample rate:
+For repeated inference, initialize a model once:
 
 ```python
-result = cleanbleed.clean(audio, 44100, model="kamir")
+separator = cb.Separator("kamir")
+y = separator(x, sr)
 ```
 
-Inputs must be synchronized, equal length, and at the same rate. Output retains ordering, rate, length, and floating-point amplitude; no independent channel normalization or automatic clipping. Use optional `[audio]` dependencies for non-WAV inputs. Listening and reference checks are recommended before using outputs in production.
+For raw estimates and processing metadata, use the richer interface:
+
+```python
+result = separator.process(x, sr)
+result.save("cleaned.wav")
+```
+
+One multichannel WAV or an explicit ordered list of mono WAVs is accepted.
+Python arrays use `(channels, samples)` and require an explicit sample rate.
+Tracks must be synchronized, equal length, and at the same rate. Output
+preserves ordering, rate, length, and floating-point amplitude; no independent
+channel normalization or automatic clipping. Install optional `[audio]`
+dependencies for non-WAV inputs. Listening and reference checks are recommended.
+
+See the [API reference](docs/api.md), [file-processing example](examples/basic.py),
+and [metric smoke example](examples/metric_smoke.py).
 
 CLI:
 
@@ -166,7 +178,20 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-The historical experiment scripts remain in their original locations. See [the archived research README](docs/legacy-research-readme.md) for previous results and citations. Research implementations and paper baselines remain separate from package-level deployment modifications.
+Repository layout:
+
+```text
+src/cleanbleed/  Maintained Python package
+docs/            API reference
+examples/        Runnable examples
+tests/           Package tests
+legacy/          Original research scripts and notebooks (archived)
+```
+
+The historical experiments are preserved in [legacy/](legacy/), with their
+original relative paths and contents. See [the archived research README](legacy/RESEARCH_README.md)
+for previous results and citations. Legacy scripts are not installed as part
+of the library.
 
 Next release: validate trained checkpoints for each model, add versioned manifests with sample rate/channel order/preprocessing and hashes, publish authorized weights, validate against held-out mixtures and the original metrics, and then release on PyPI.
 
