@@ -1,0 +1,13 @@
+# CleanBleed build outputs and local environments
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+# Local model artifacts (do not commit training weights)
+*.pt
+*.pth
+*.keras
+*.h5
