@@ -1,4 +1,4 @@
-![CleanBleed — audio bleed removal](docs/assets/cleanbleed-cover.png)
+![CleanBleed — audio bleed removal](docs/assets/cleanbleed-cover.webp)
 
 # CleanBleed
 
