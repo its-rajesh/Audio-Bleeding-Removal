@@ -34,7 +34,7 @@ LDWT uses the upstream custom layers and reconnects the analysis/synthesis pairs
 cGANIR waveform generator:
 
 ```bash
-pip install "cleanbleed[cganir]"
+pip install "cleanbleed[cganir-keras]"
 cleanbleed remove three_mics.wav --model cganir-keras --checkpoint /path/to/generator_model_final.h5 -o cleaned.wav
 ```
 

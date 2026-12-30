@@ -4,22 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanbleed"
-version = "0.6.0"
-description = "Microphone bleed reduction: pretrained GIRNet/LDWT/CAE models, CleanBleed post-filter, fine-tuning and evaluation"
+version = "0.6.1"
+description = "Microphone bleed reduction: pretrained GIRNet/LDWT/CAE/cGANIR models, CleanBleed post-filter, fine-tuning and evaluation"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["numpy>=1.24", "scipy>=1.10"]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "torch>=2.3", "soundfile>=0.12"]
 
 [project.optional-dependencies]
-torch = ["torch>=2.3"]
-girnet = ["torch>=2.3"]
-ldwt = ["torch>=2.3"]
-cae = ["torch>=2.3"]
+# Legacy Keras checkpoints only; everything else is in the base install.
 ldwt-keras = ["tensorflow>=2.15"]
-cganir = ["tensorflow>=2.15"]
-audio = ["soundfile>=0.12"]
+cganir-keras = ["tensorflow>=2.15"]
 solo = ["tensorflow>=2.15", "librosa>=0.10"]
 
 [project.scripts]

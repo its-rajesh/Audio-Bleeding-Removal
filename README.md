@@ -31,12 +31,12 @@ flowchart LR
 Python 3.10+.
 
 ```bash
-pip install "cleanbleed[torch]"
+pip install cleanbleed
 ```
 
-The base install (NumPy, SciPy) has the post-filter, DSP baselines, KAMIR and
-metrics; `[torch]` adds the pretrained networks and fine-tuning; `[audio]` adds
-non-WAV file reading. For development: clone and `pip install -e ".[torch]"`.
+This installs everything: the pretrained networks (PyTorch), fine-tuning, the
+post-filter, KAMIR and the DSP baselines, metrics, and audio file reading. Model
+weights download on first use. For development: clone and `pip install -e .`.
 
 ## Quick start
 
@@ -181,7 +181,7 @@ cleanbleed remove take.wav --model my-girnet.pt -o cleaned.wav
 | `spectral_subtraction` | One microphone | Built-in; interference-only time interval |
 | `ratio_mask` | Multiple | Built-in; heuristic gain based on cross-track power |
 | `linear_unmix` | Multiple | Built-in; supplied instantaneous mixing matrix |
-| `cganir-keras`, `cganir_solo` | Multiple / one | Legacy Keras checkpoints (`[cganir]`/`[solo]` extras) |
+| `cganir-keras`, `cganir_solo` | Multiple / one | Legacy Keras checkpoints (`[cganir-keras]`/`[solo]` extras) |
 | `ldwt-keras`, `cae-keras` | Multiple / one | Legacy Keras checkpoints, see [docs/legacy_adapters.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/legacy_adapters.md) |
 | Custom | Declared by developer | `register_model` or a callable |
 
@@ -289,7 +289,7 @@ The CLI can use an explicitly trusted local module with `--predictor my_adapter:
 ## Development and research
 
 ```bash
-pip install -e ".[torch]"
+pip install -e .
 python -m unittest discover -s tests -v
 ```
 

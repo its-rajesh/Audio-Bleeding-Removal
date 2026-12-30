@@ -32,7 +32,7 @@ def _read(path):
     try:
         import soundfile as sf
     except ImportError as exc:
-        raise ImportError("Install cleanbleed[audio] to read non-WAV files") from exc
+        raise ImportError("Install soundfile to read non-WAV files") from exc
     x, sr = sf.read(path, dtype="float32")
     return sr, x
 

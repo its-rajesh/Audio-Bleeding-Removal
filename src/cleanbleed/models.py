@@ -165,7 +165,7 @@ def _ldwt(checkpoint=None, repo_path=None, levels=2, native_sr=22050,
         import tensorflow as tf
         mod = _source_import("iprdwt", repo_path)
     except ImportError as exc:
-        raise ImportError("Install cleanbleed[ldwt] and provide the LDWT repository as repo_path") from exc
+        raise ImportError("Install cleanbleed[ldwt-keras] and provide the LDWT repository as repo_path") from exc
     custom = {name: getattr(mod, name) for name in
               ("MatchTimeLen", "SplitChannels", "UpsampleTo", "PRDWT1D", "PRIDWT1D")}
     def relink(model):
@@ -234,7 +234,7 @@ def _cganir(checkpoint=None, native_sr=22050, overlap=.25):
     try:
         import tensorflow as tf
     except ImportError as exc:
-        raise ImportError("Install cleanbleed[cganir] to use the Keras generator") from exc
+        raise ImportError("Install cleanbleed[cganir-keras] to use the Keras generator") from exc
     generator = tf.keras.models.load_model(path, compile=False)
     shape = generator.input_shape
     if (not isinstance(shape, tuple) or len(shape) != 4 or

@@ -8,7 +8,7 @@
     model.save_pretrained("my-girnet.pt")
     model = cb.from_pretrained("my-girnet.pt")
 
-Requires ``torch`` (``pip install cleanbleed[torch]``).
+Requires ``torch`` (installed with cleanbleed).
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ try:
     import torch
     from torch import nn
 except ImportError as exc:  # pragma: no cover
-    raise ImportError("Pretrained models need PyTorch: pip install 'cleanbleed[torch]'") from exc
+    raise ImportError("Pretrained models need PyTorch: pip install torch") from exc
 
 from .audio import resample, validate_audio
 from .hub import download, _REGISTRY
