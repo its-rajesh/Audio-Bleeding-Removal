@@ -64,6 +64,37 @@ class CleanBleedTests(unittest.TestCase):
         y = _rate_wrapper(self.ref, 16000, 22050, 512, lambda x:x, .25)
         self.assertEqual(y.shape, self.ref.shape)
 
+    def test_bss_eval_and_evaluate_keys(self):
+        from cleanbleed.metrics import bss_eval
+        m = bss_eval(self.ref, self.ref + 1e-4*np.random.default_rng(5).normal(size=self.ref.shape))
+        self.assertTrue(np.all(m["sdr"] > 30))
+        mixed = self.ref + .5*np.roll(self.ref, 1, axis=0)
+        m2 = bss_eval(self.ref, mixed)
+        self.assertTrue(np.all(m2["sir"] < m["sir"]))
+        framed = bss_eval(self.ref, mixed, filter_length=64, window=1024, hop=512)
+        self.assertEqual(framed["sdr"].shape, (3,))
+        scores = evaluate(self.ref, self.ref, mixture=self.mixture, bleed_options={"filter_length": 16})
+        for key in ("bss_sdr", "bss_sir", "bss_sar", "sir_b", "si_sdr"):
+            self.assertIn(key, scores["improvement"])
+        mono = evaluate(self.ref[0], self.ref[0])
+        self.assertIn("bss_sdr", mono["after"])
+        self.assertNotIn("bss_sir", mono["after"])
+
+    def test_kamir_leakage_matrix(self):
+        rng = np.random.default_rng(6)
+        s = rng.normal(0, .1, (3, 16000)) * np.repeat(rng.random((3, 8)) > .4, 2000, axis=1)
+        M = np.eye(3) + .1*(1-np.eye(3))
+        x = (M@s).astype(np.float32)
+        r = clean(x, 16000, model="kamir", postprocess="none", model_options={"n_fft": 512, "chunk_seconds": None})
+        self.assertEqual(r.bleed_A_kind, "kamir_energy_share")
+        np.testing.assert_allclose(r.bleed_A.sum(axis=1), 1, atol=1e-6)
+        self.assertTrue(np.all(np.diag(r.bleed_A) > .7))
+        chunked = clean(x, 16000, model="kamir", postprocess="none", model_options={"n_fft": 512, "chunk_seconds": .4})
+        self.assertGreater(len(chunked.bleed_A_windows), 1)
+        self.assertEqual(len(chunked.bleed_A_times), len(chunked.bleed_A_windows))
+        self.assertEqual(r.bleed_info["leakage_per_frequency"].shape, (3, 3, 257))
+        self.assertEqual(len(r.bleed_info["frequencies_hz"]), 257)
+
     def test_si_sdr(self):
         self.assertGreater(si_sdr(self.ref[0], 2*self.ref[0]), 80)
         self.assertTrue(np.isnan(si_sdr(np.zeros(10), np.ones(10))))
@@ -148,7 +179,7 @@ class CleanBleedTests(unittest.TestCase):
         self.assertAlmostEqual(sdr(target, 2*target), 0., places=6)
         self.assertGreater(si_sdr(target, 2*target), 80)
         scores = evaluate(target, target, mixture=self.mixture[0])
-        self.assertEqual(set(scores["after"]), {"sdr","si_sdr"})
+        self.assertEqual(set(scores["after"]), {"sdr","si_sdr","bss_sdr","bss_sar"})
         sources = self.ref[:2][None]
         self.assertIn("sir", evaluate(target, self.mixture[0], contributions=sources)["after"])
         with self.assertRaises(ValueError):

@@ -13,29 +13,42 @@ from .audio import resample, validate_audio
 from .dsp import kamir, spectral_subtraction, linear_unmix, ratio_mask
 
 
+MUSIC = "music (close-mic multitrack, pop/rock stems)"
+ANY = "any audio (signal-model baseline)"
+
+
 @dataclass(frozen=True)
 class ModelInfo:
+    """name, status, description, input_mode ("single"/"multi"/"both"), channels
+    (required track count or None), domain (what it was designed/trained for),
+    stems (required microphone order or None), sample_rate (native rate or None)."""
     name: str
     status: str
     description: str
     input_mode: str = "both"
     channels: int | None = None
+    domain: str = ANY
+    stems: tuple | None = None
+    sample_rate: int | None = None
 
 
 _MODELS = {
-    "kamir": ModelInfo("kamir", "built-in", "Training-free KAMIR-style spectral backfitting", "multi"),
-    "girnet": ModelInfo("girnet", "pretrained", "GIRNet V4 (SPL), 4 mics: vocals, drums, bass, other; 44.1 kHz", "multi", 4),
-    "girnet-2ch": ModelInfo("girnet-2ch", "pretrained", "GIRNet V4, any 2 close mics; 44.1 kHz", "multi", 2),
-    "girnet-3ch": ModelInfo("girnet-3ch", "pretrained", "GIRNet V4, any 3 close mics; 44.1 kHz", "multi", 3),
-    "ldwt": ModelInfo("ldwt", "pretrained", "Learnable PR-DWT U-Net, 3 mics: vocals, bass, drums; 22.05 kHz", "multi", 3),
-    "cae": ModelInfo("cae", "pretrained", "Per-stem CAE (vocals/bass/drums); one mic, or several with stems=[...]", "both"),
-    "cganir": ModelInfo("cganir", "local checkpoint", "Multichannel waveform Keras generator", "multi"),
-    "cganir_solo": ModelInfo("cganir_solo", "local checkpoint", "Solo vocal cGANIR dB spectrogram, target-specific weights", "single", 1),
-    "ldwt-keras": ModelInfo("ldwt-keras", "local checkpoint", "Legacy Keras LDWT checkpoint + upstream repo", "multi"),
-    "cae-keras": ModelInfo("cae-keras", "local checkpoint", "Legacy Keras nine-frame CAE checkpoint", "single", 1),
-    "spectral_subtraction": ModelInfo("spectral_subtraction", "built-in", "Noise-only profile required; stationary interference baseline", "single", 1),
-    "ratio_mask": ModelInfo("ratio_mask", "built-in", "Cross-channel power-ratio heuristic; assumes comparable microphone gains", "multi"),
-    "linear_unmix": ModelInfo("linear_unmix", "built-in", "Calibrated instantaneous mixing matrix required", "multi"),
+    "kamir": ModelInfo("kamir", "built-in", "Training-free KAMIR-style spectral backfitting; returns its leakage matrix", "multi",
+                       domain="music (close-mic multitrack, any instruments)"),
+    "girnet": ModelInfo("girnet", "pretrained", "GIRNet V4 (SPL); returns predicted bleed graph", "multi", 4, MUSIC,
+                        ("vocals", "drums", "bass", "other"), 44100),
+    "girnet-2ch": ModelInfo("girnet-2ch", "pretrained", "GIRNet V4 channel-count model; bleed graph", "multi", 2, MUSIC, None, 44100),
+    "girnet-3ch": ModelInfo("girnet-3ch", "pretrained", "GIRNet V4 channel-count model; bleed graph", "multi", 3, MUSIC, None, 44100),
+    "ldwt": ModelInfo("ldwt", "pretrained", "Learnable PR-DWT U-Net", "multi", 3, MUSIC, ("vocals", "bass", "drums"), 22050),
+    "cae": ModelInfo("cae", "pretrained", "Per-stem CAE magnitude mask; choose stems=[...] in mic order", "both", None, MUSIC,
+                     ("vocals", "bass", "drums"), 22050),
+    "cganir": ModelInfo("cganir", "local checkpoint", "Multichannel waveform Keras generator", "multi", None, MUSIC),
+    "cganir_solo": ModelInfo("cganir_solo", "local checkpoint", "Solo vocal cGANIR dB spectrogram", "single", 1, MUSIC, ("vocals",)),
+    "ldwt-keras": ModelInfo("ldwt-keras", "local checkpoint", "Legacy Keras LDWT checkpoint + upstream repo", "multi", None, MUSIC),
+    "cae-keras": ModelInfo("cae-keras", "local checkpoint", "Legacy Keras nine-frame CAE checkpoint", "single", 1, MUSIC),
+    "spectral_subtraction": ModelInfo("spectral_subtraction", "built-in", "Needs an interference-only interval; stationary interference", "single", 1),
+    "ratio_mask": ModelInfo("ratio_mask", "built-in", "Cross-channel power-ratio heuristic; assumes comparable mic gains", "multi"),
+    "linear_unmix": ModelInfo("linear_unmix", "built-in", "Needs a calibrated instantaneous mixing matrix", "multi"),
 }
 PRETRAINED = ("girnet", "girnet-2ch", "girnet-3ch", "ldwt", "cae")
 _CUSTOM = {}
@@ -314,12 +327,38 @@ def load_model(name, **options):
         chunk_seconds = options.pop("chunk_seconds", 30.0)
         if chunk_seconds is not None and chunk_seconds <= 0:
             raise ValueError("chunk_seconds must be positive or None")
-        def infer(audio, sr):
+        n_fft = options.get("n_fft", 8192)
+
+        def predict_with_graph(audio, sr):
             check_model_input(name, len(audio))
             window = audio.shape[-1] if chunk_seconds is None else max(4, round(chunk_seconds*sr))
+            infos, intervals = [], []
+            def run(b):
+                y, info = kamir(b, return_leakage=True, **options)
+                infos.append(info)
+                return y
             if audio.shape[-1] <= window:
-                return kamir(audio, **options)
-            return _segments(audio, window, lambda b: kamir(b, **options), overlap=.15)
+                y = run(audio)
+                intervals.append((0.0, audio.shape[-1] / sr))
+            else:
+                y = _segments(audio, window, run, overlap=.15,
+                              on_window=lambda a, b: intervals.append((a / sr, min(b, audio.shape[-1]) / sr)))
+            E = np.stack([i["energy"] for i in infos])               # W,C,C
+            shares = E / np.maximum(E.sum(axis=-1, keepdims=True), 1e-20)
+            total = E.sum(axis=0)
+            A = total / np.maximum(total.sum(axis=-1, keepdims=True), 1e-20)
+            off = total - np.diag(np.diag(total))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                sir = 10 * np.log10(np.diag(total) / off.sum(axis=-1))
+            freqs = np.fft.rfftfreq(n_fft, 1 / sr)
+            extra = {"kind": "kamir_energy_share", "A": A, "estimated_input_sir_db": sir,
+                     "leakage_per_frequency": np.mean([i["leakage"] for i in infos], axis=0),
+                     "frequencies_hz": freqs[:infos[0]["leakage"].shape[-1]]}
+            return y, shares, np.asarray(intervals), extra
+
+        def infer(audio, sr):
+            return predict_with_graph(audio, sr)[0]
+        infer.predict_with_graph = predict_with_graph
         return infer
     # Explicit callable allows the real upstream preprocessing of any model.
     predictor = options.pop("predictor", None)

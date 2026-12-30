@@ -11,12 +11,12 @@ fine-tuning and reference-based evaluation.
 from .audio import load, save, load_audio, save_audio
 from .models import list_models, load_model, register_model
 from .pipeline import Result, Separator, clean, debleed, postprocess_audio
-from .metrics import si_sdr, sdr, sir, sar, sir_sar, sir_b, evaluate
+from .metrics import si_sdr, sdr, sir, sar, sir_sar, sir_b, bss_eval, evaluate
 from .hub import list_pretrained, download
 from .data import simulate_bleed, load_pairs
 from .postfilter import cleanbleed_postfilter
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def from_pretrained(name_or_path="girnet", **options):
@@ -36,5 +36,5 @@ def finetune(model, mixtures, targets, sample_rate=None, **options):
 
 __all__ = ["load", "save", "debleed", "Separator", "clean", "postprocess_audio", "Result", "list_models",
            "load_model", "register_model", "load_audio", "save_audio", "si_sdr", "sdr", "sir", "sar",
-           "sir_sar", "sir_b", "evaluate", "from_pretrained", "finetune", "list_pretrained", "download",
+           "sir_sar", "sir_b", "bss_eval", "evaluate", "from_pretrained", "finetune", "list_pretrained", "download",
            "simulate_bleed", "load_pairs", "cleanbleed_postfilter"]
