@@ -96,6 +96,7 @@ def download(name: str, *, force: bool = False, progress: bool = True) -> Path:
             shutil.copyfileobj(r, f, length=1 << 20)
         if _sha256(Path(tmp)) != info.sha256:
             raise RuntimeError(f"Checksum mismatch downloading {info.url}")
+        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
