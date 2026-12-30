@@ -5,7 +5,7 @@ These adapters load the original Keras checkpoints. The PyTorch `ldwt`, `cae` an
 ## Solo microphone (`cae-keras`, `cganir_solo`)
 
 ```bash
-pip install 'cleanbleed[solo] @ git+https://github.com/its-rajesh/Audio-Bleeding-Removal.git'
+pip install "cleanbleed[solo]"
 cleanbleed remove vocal.wav --model cae-keras --checkpoint /path/to/bleed_CAE.h5 -o vocal-clean.wav
 cleanbleed remove vocal.wav --model cganir_solo --checkpoint /path/to/vocal_generator.h5 -o vocal-clean.wav
 ```
@@ -24,7 +24,7 @@ not claims of exact original evaluation reproduction.
 LDWT:
 
 ```bash
-pip install 'cleanbleed[ldwt-keras] @ git+https://github.com/its-rajesh/Audio-Bleeding-Removal.git'
+pip install "cleanbleed[ldwt-keras]"
 git clone https://github.com/its-rajesh/LearnableDWT_FrontEnds.git
 cleanbleed remove three_mics.wav --model ldwt-keras --repo-path ./LearnableDWT_FrontEnds --checkpoint /path/to/base.keras -o cleaned.wav
 ```
@@ -34,7 +34,7 @@ LDWT uses the upstream custom layers and reconnects the analysis/synthesis pairs
 cGANIR waveform generator:
 
 ```bash
-pip install 'cleanbleed[cganir] @ git+https://github.com/its-rajesh/Audio-Bleeding-Removal.git'
+pip install "cleanbleed[cganir]"
 cleanbleed remove three_mics.wav --model cganir-keras --checkpoint /path/to/generator_model_final.h5 -o cleaned.wav
 ```
 

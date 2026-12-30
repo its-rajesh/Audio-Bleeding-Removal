@@ -31,7 +31,7 @@ flowchart LR
 Python 3.10+.
 
 ```bash
-pip install "cleanbleed[torch] @ git+https://github.com/its-rajesh/Audio-Bleeding-Removal.git"
+pip install "cleanbleed[torch]"
 ```
 
 The base install (NumPy, SciPy) has the post-filter, DSP baselines, KAMIR and
