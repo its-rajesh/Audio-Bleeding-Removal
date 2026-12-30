@@ -78,7 +78,8 @@ cleanbleed remove vocal_mic.wav --model cae --stems vocals -o vocal-clean.wav
 | `ldwt` | vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed (Table-2 "PRE" model) | 126 MB |
 | `cae` | one or more of vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed, one network per stem | 3 MB |
 
-`cb.list_pretrained()` returns the same information. The released files were
+`cb.list_pretrained()` returns the same information. The weights are licensed
+CC BY-NC-SA 4.0 (non-commercial; see [License](#license)). The released files were
 converted from the research checkpoints and checked against them: GIRNet
 reproduces the published per-stem SI-SDR of the SPL test set, CAE reproduces the
 original predictions sample-exactly, and the PyTorch port of LDWT matches the
@@ -277,9 +278,12 @@ of the library.
 
 ## License
 
-Code: MIT. The pretrained weights were trained on MUSDB18 / MUSDB18-HQ-derived
-mixtures; MUSDB18 is licensed for non-commercial research, so check its terms
-before commercial use of the weights.
+- **Code:** MIT ([LICENSE](LICENSE)).
+- **Pretrained weights:** CC BY-NC-SA 4.0 ([LICENSE-WEIGHTS.md](LICENSE-WEIGHTS.md)). They
+  were trained on MUSDB18-derived data, which is licensed for non-commercial research,
+  so the weights carry matching non-commercial, share-alike terms. Fine-tuned weights
+  derived from them are covered by the same terms. For commercial use, retrain on data
+  you are licensed to use; the training code is MIT.
 
 ## Citation
 
