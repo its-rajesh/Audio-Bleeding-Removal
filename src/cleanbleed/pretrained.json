@@ -1,5 +1,5 @@
 {
-  "release": "v0.5.1",
+  "release": "v0.6.0",
   "url": "https://github.com/its-rajesh/Audio-Bleeding-Removal/releases/download/{release}/{file}",
   "weights_license": "CC-BY-NC-SA-4.0",
   "models": {
@@ -74,6 +74,18 @@
       ],
       "description": "Plain CAE magnitude mask, one model per stem",
       "training": "MUSDB18 stems with simulated bleed",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
+    },
+    "cganir": {
+      "file": "cganir.pt",
+      "sha256": "011691d0106f3b8e5789eb3bc4bec511656032e5d31d37c9ec4b98db8412421b",
+      "bytes": 30857019,
+      "architecture": "cganir",
+      "sample_rate": 22050,
+      "channels": null,
+      "stems": null,
+      "description": "cGAN magnitude-spectrogram U-Net generator, each mic processed separately",
+      "training": "MUSDB18 stems with simulated bleed (vocals, bass, drums mics)",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     }
   }

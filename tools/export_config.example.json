@@ -8,5 +8,10 @@
     "train_config": "/path/to/ldwt/train_config.json",
     "test_data": "/path/to/Xtest.npy"
   },
-  "cae": "/path/to/cae_runs"
+  "cae": "/path/to/cae_runs",
+  "cganir": {
+    "checkpoint": "/path/to/generator_epoch700.pth",
+    "code_dir": "/path/to/cGANIR",
+    "test_data": "/path/to/Xtest.npy"
+  }
 }

@@ -13,7 +13,7 @@ libraries without copying through temporary audio files.
 |---|---|---|
 | `load(paths)` | `(audio, sr)` | Read one mono or multichannel WAV or an ordered list of same-rate mono WAV files. |
 | `save(path, audio, sr)` | None | Write floating-point multichannel WAV. |
-| `from_pretrained(name_or_path, stems=None, device=None)` | PretrainedModel | Load `girnet`, `girnet-2ch`, `girnet-3ch`, `ldwt`, `cae` or a saved `.pt`. |
+| `from_pretrained(name_or_path, stems=None, device=None)` | PretrainedModel | Load `girnet`, `girnet-2ch`, `girnet-3ch`, `ldwt`, `cae`, `cganir` or a saved `.pt`. |
 | `list_pretrained()` / `download(name)` | infos / path | Released weights and local cache. |
 | `finetune(model, mixtures, targets, sr, **options)` | PretrainedModel | Fine-tune (same as `model.finetune`). |
 | `simulate_bleed(clean, sr, level_db=..., max_delay_ms=..., matrix=..., rirs=...)` | `(mixture, A)` | Make training pairs from clean multitracks. |

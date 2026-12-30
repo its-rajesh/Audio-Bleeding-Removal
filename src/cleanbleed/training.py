@@ -9,6 +9,7 @@ Losses follow the original training recipes:
     ``bleed_matrices`` are given, e.g. from ``simulate_bleed``);
   * LDWT: -SI-SDR + pr_lambda x near-perfect-reconstruction penalty + 0.05 x HF hinge;
   * CAE: L1 magnitude + L1 log1p-magnitude, per stem.
+  * cGANIR: same magnitude losses on the generator (the critic is not released).
 """
 from __future__ import annotations
 
@@ -69,6 +70,12 @@ def _loss(model, x, y, A=None, weights=None):
             pred = m * (z.abs() + 1e-8)
             total = total + F.l1_loss(pred, ymag) + F.l1_loss(torch.log1p(pred), torch.log1p(ymag))
         total = total / len(net.stems)
+        return total, {"loss": float(total.detach())}
+    if arch == "cganir":
+        b, ch, n = x.shape
+        xs, ys = net.stft(x.reshape(b * ch, n)), net.stft(y.reshape(b * ch, n))
+        pred, ymag = net.magnitude(xs.abs()), ys.abs()
+        total = F.l1_loss(pred, ymag) + F.l1_loss(torch.log1p(pred.clamp_min(0)), torch.log1p(ymag))
         return total, {"loss": float(total.detach())}
     if arch == "girnet":
         out = net(x)
@@ -181,7 +188,7 @@ def finetune(model, mixtures, targets, sample_rate=None, *, epochs=10, steps_per
     for i, (x, y) in enumerate(zip(xs, ys)):
         if x.shape != y.shape or xr[i] != yr[i]:
             raise ValueError(f"Pair {i}: mixture {x.shape}@{xr[i]} vs target {y.shape}@{yr[i]}")
-        if len(x) != model.channels:
+        if model.channels is not None and len(x) != model.channels:
             raise ValueError(f"Pair {i} has {len(x)} tracks; {model.name} expects {model.channels}")
     sr = model.sample_rate
     xs = [resample(x, r, sr) for x, r in zip(xs, xr)]

@@ -1,4 +1,4 @@
-"""Pretrained GIRNet / LDWT / CAE models: load in one line, run, fine-tune, save.
+"""Pretrained GIRNet / LDWT / CAE / cGANIR models: load in one line, run, fine-tune, save.
 
     import cleanbleed as cb
     model = cb.from_pretrained("girnet")          # downloads once, then cached
@@ -25,9 +25,9 @@ except ImportError as exc:  # pragma: no cover
 from .audio import resample, validate_audio
 from .hub import download, _REGISTRY
 from .models import _segments
-from .nn import GIRNetSeparator, GIRNetConfig, LDWTSeparator, LDWTConfig, CAESeparator, CAEConfig
+from .nn import GIRNetSeparator, GIRNetConfig, LDWTSeparator, LDWTConfig, CAESeparator, CAEConfig, CGANIRSeparator, CGANIRConfig
 
-_OVERLAP = {"girnet": 0.25, "ldwt": 0.5, "cae": 0.25}
+_OVERLAP = {"girnet": 0.25, "ldwt": 0.5, "cae": 0.25, "cganir": 0.25}
 _CAE_WINDOW = 262144  # ~12 s at 22.05 kHz; the CAE is fully convolutional
 
 
@@ -60,6 +60,8 @@ def _build(meta, stems=None):
         return LDWTSeparator(LDWTConfig(**cfg))
     if arch == "cae":
         return CAEBank(CAEConfig(**cfg), stems or meta["stems"])
+    if arch == "cganir":
+        return CGANIRSeparator(CGANIRConfig(**cfg))
     raise ValueError(f"Unknown architecture {arch!r}")
 
 
@@ -71,7 +73,7 @@ class PretrainedModel:
     """A released (or fine-tuned) bleed-reduction network with NumPy-in/NumPy-out inference.
 
     Attributes: ``name``, ``architecture``, ``sample_rate`` (native rate of the
-    network), ``channels``, ``stems`` (expected microphone order, or None if any
+    network), ``channels`` (None: any number of tracks), ``stems`` (expected microphone order, or None if any
     order works), ``net`` (the underlying ``torch.nn.Module``), ``meta``.
     """
 
@@ -125,7 +127,7 @@ class PretrainedModel:
     name = property(lambda self: self.meta["name"])
     architecture = property(lambda self: self.meta["architecture"])
     sample_rate = property(lambda self: int(self.meta["sample_rate"]))
-    channels = property(lambda self: int(self.meta["channels"]))
+    channels = property(lambda self: None if self.meta.get("channels") is None else int(self.meta["channels"]))
     stems = property(lambda self: self.meta.get("stems"))
     segment_samples = property(lambda self: int(self.meta["segment_samples"]))
 
@@ -146,7 +148,7 @@ class PretrainedModel:
         return self
 
     def __repr__(self):
-        stems = self.stems or f"any {self.channels} tracks"
+        stems = self.stems or (f"any {self.channels} tracks" if self.channels else "any tracks")
         return (f"PretrainedModel({self.name!r}, {self.architecture}, {self.sample_rate} Hz, "
                 f"mics={stems}, device={self.device})")
 
@@ -160,7 +162,7 @@ class PretrainedModel:
     def predict(self, audio, sample_rate, *, return_graph=False):
         """Raw network estimate (no post-filter) at the input rate, length and scale."""
         x = validate_audio(audio)
-        if len(x) != self.channels:
+        if self.channels is not None and len(x) != self.channels:
             order = f" in the order {self.stems}" if self.stems else ""
             raise ValueError(f"{self.name} expects {self.channels} synchronized tracks{order}; got {len(x)}")
         native = resample(x, sample_rate, self.sample_rate)

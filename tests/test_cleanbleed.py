@@ -138,7 +138,7 @@ class CleanBleedTests(unittest.TestCase):
             ckpt = Path(directory)/"mock.keras"
             ckpt.touch()
             with patch.dict("sys.modules", {"tensorflow": fake}):
-                fn = load_model("cganir", checkpoint=ckpt, native_sr=16000)
+                fn = load_model("cganir-keras", checkpoint=ckpt, native_sr=16000)
                 np.testing.assert_allclose(fn(self.ref, 16000), self.ref, atol=1e-7)
 
     def test_public_array_api(self):
@@ -166,7 +166,7 @@ class CleanBleedTests(unittest.TestCase):
     def test_model_modes(self):
         solo = {m.name for m in list_models(channels=1)}
         multi = {m.name for m in list_models(channels=3)}
-        self.assertEqual(solo, {"cae", "cae-keras", "cganir_solo", "spectral_subtraction"})
+        self.assertEqual(solo, {"cae", "cae-keras", "cganir", "cganir_solo", "spectral_subtraction"})
         self.assertIn("girnet-3ch", multi)
         self.assertIn("ldwt", multi)
         self.assertIn("cae", multi)  # one CAE per stem, stems=[...]
@@ -225,9 +225,9 @@ class CleanBleedTests(unittest.TestCase):
         self.assertEqual(intervals[-1][1],self.ref.shape[-1])
 
     def test_missing_weights_and_invalid_input(self):
-        self.assertIn("cganir", [m.name for m in list_models()])
+        self.assertIn("cganir-keras", [m.name for m in list_models()])
         with self.assertRaises(ValueError):
-            load_model("cganir")
+            load_model("cganir-keras")
         from cleanbleed.hub import download
         with self.assertRaises(ValueError):
             download("no-such-model")

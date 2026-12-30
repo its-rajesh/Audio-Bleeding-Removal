@@ -5,7 +5,8 @@ Checkpoint locations come from a JSON config (see export_config.example.json).
 Writes <out>/<name>.pt (weights_only-loadable: {"meta": {...}, "state_dict": {...}})
 and <out>/manifest.json with SHA-256 hashes, then checks each export:
   * GIRNet / CAE: exported state dict reproduces the training checkpoint output;
-  * LDWT: PyTorch port reproduces the original Keras model output.
+  * LDWT: PyTorch port reproduces the original Keras model output;
+  * cGANIR: packaged STFT + generator reproduce the original librosa magnitude pipeline.
 
     python tools/export_pretrained.py --config my_export_config.json --out release
 """
@@ -21,7 +22,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from cleanbleed.nn import (GIRNetSeparator, GIRNetConfig, LDWTSeparator, LDWTConfig,  # noqa: E402
-                           CAESeparator, CAEConfig)
+                           CAESeparator, CAEConfig, CGANIRSeparator, CGANIRConfig)
 
 LICENSE_NOTE = "Weights: CC BY-NC-SA 4.0 (trained on MUSDB18-derived data). Code: MIT."
 
@@ -135,6 +136,43 @@ def export_ldwt(out, name, code_dir, checkpoint, train_config, test_data=None):
     return path, err
 
 
+def export_cganir(out, name, checkpoint, code_dir=None, test_data=None):
+    """checkpoint: generator .pth ({"model_state_dict": ...} or a bare state dict).
+    code_dir: folder with the original eval_cganir_waveform.py, for the parity check."""
+    ck = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    state = ck.get("model_state_dict", ck)
+    cfg = CGANIRConfig()
+    model = CGANIRSeparator(cfg).eval()
+    model.generator.load_state_dict(state, strict=True)
+    meta = {"name": name, "architecture": "cganir", "config": vars(cfg), "sample_rate": cfg.sample_rate,
+            "segment_samples": 220500, "peak": None, "channels": None, "stems": None,
+            "description": "cGAN magnitude-spectrogram U-Net generator, each mic processed separately",
+            "training": "MUSDB18 stems with simulated bleed (vocals, bass, drums mics)",
+            "phase": "mixture", "license": LICENSE_NOTE}
+    path = save(out, name, meta, {f"generator.{k}": v for k, v in model.generator.state_dict().items()})
+    if not code_dir:
+        return path, 0.0
+    import librosa
+    sys.path.insert(0, str(code_dir))
+    import eval_cganir_waveform as E
+    ref = E.UNetGenerator().eval()
+    ref.load_state_dict(state, strict=True)
+    rng = np.random.default_rng(0)
+    xs = [rng.normal(0, .1, 3 * 22050).astype(np.float32)]
+    if test_data:
+        xs += list(np.asarray(np.load(test_data, mmap_mode="r")[0, :, :5 * 22050], dtype=np.float32))
+    re = CGANIRSeparator(CGANIRConfig(**meta["config"])).eval()
+    re.load_state_dict(torch.load(path, weights_only=True)["state_dict"], strict=True)
+    err = 0.0
+    for x in xs:
+        mag = np.abs(librosa.stft(x, n_fft=2047)).astype(np.float32)
+        with torch.no_grad():
+            want = E.predict_mag(ref, mag, torch.device("cpu"))
+            got = re.magnitude(re.stft(torch.from_numpy(x)[None]).abs())[0].numpy()
+        err = max(err, float(np.abs(got - want).max() / max(np.abs(want).max(), 1e-8)))
+    return path, err
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--config", type=Path, required=True, help="JSON with checkpoint paths")
@@ -155,6 +193,7 @@ def main():
         "ldwt": lambda: export_ldwt(a.out, "ldwt", **cfg["ldwt"]),
         "cae": lambda: export_cae(a.out, "cae", cfg["cae"], ["vocals", "bass", "drums"],
                                   "Plain CAE magnitude mask, one model per stem", "MUSDB18 stems with simulated bleed"),
+        "cganir": lambda: export_cganir(a.out, "cganir", **cfg["cganir"]),
     }
     manifest_path = a.out / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}

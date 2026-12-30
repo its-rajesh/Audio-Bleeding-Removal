@@ -1,6 +1,6 @@
 # Legacy Keras adapters
 
-These adapters load the original Keras checkpoints. The PyTorch `ldwt` and `cae` pretrained models replace them for normal use.
+These adapters load the original Keras checkpoints. The PyTorch `ldwt`, `cae` and `cganir` pretrained models replace them for normal use.
 
 ## Solo microphone (`cae-keras`, `cganir_solo`)
 
@@ -19,7 +19,7 @@ and match `db_ref` and `top_db` to the actual training preprocessing.
 The target instrument must match the checkpoint. These are deployment adapters,
 not claims of exact original evaluation reproduction.
 
-## Multitrack (`ldwt-keras`, `cganir`)
+## Multitrack (`ldwt-keras`, `cganir-keras`)
 
 LDWT:
 
@@ -35,7 +35,7 @@ cGANIR waveform generator:
 
 ```bash
 pip install 'cleanbleed[cganir] @ git+https://github.com/its-rajesh/Audio-Bleeding-Removal.git'
-cleanbleed remove three_mics.wav --model cganir --checkpoint /path/to/generator_model_final.h5 -o cleaned.wav
+cleanbleed remove three_mics.wav --model cganir-keras --checkpoint /path/to/generator_model_final.h5 -o cleaned.wav
 ```
 
 This adapter follows the waveform generator's shape in `cGANIR_modified.py` (three channels, 110240 samples in the archived training script). The native rate defaults to 22.05 kHz, and can be set with `model_options={"native_sr": ...}` to match the actual checkpoint. For the separate single-vocal spectrogram generator use `cganir_solo`.

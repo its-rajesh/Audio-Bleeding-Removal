@@ -30,6 +30,10 @@ def _tiny(arch, channels=2):
     elif arch == "ldwt":
         meta = {"config": {"channels": channels, "levels": 2, "filter_length": 5, "unet_depth": 2,
                            "base_filters": 4}, "sample_rate": 8000, "segment_samples": 1024}
+    elif arch == "cganir":
+        meta = {"config": {"base_ch": 4, "sample_rate": 8000, "n_fft": 255, "hop": 63},
+                "sample_rate": 8000, "segment_samples": 4000}
+        channels = None
     else:
         meta = {"config": {"base_ch": 4, "sample_rate": 8000, "n_fft": 256, "hop": 64},
                 "sample_rate": 8000, "segment_samples": 2048, "stems": ["a", "b"][:channels]}
@@ -57,12 +61,25 @@ class ArchitectureTests(unittest.TestCase):
             torch.testing.assert_close(y, torch.tensor(expected, dtype=torch.float64))
 
     def test_shapes_and_odd_lengths(self):
-        for arch in ("girnet", "ldwt", "cae"):
+        for arch in ("girnet", "ldwt", "cae", "cganir"):
             m = _tiny(arch)
             x = np.random.default_rng(0).normal(0, .1, (2, 3001)).astype(np.float32)
             y = m.predict(x, 16000)
             self.assertEqual(y.shape, x.shape)
             self.assertTrue(np.isfinite(y).all())
+
+    def test_cganir_any_track_count_and_identity_stft(self):
+        m = _tiny("cganir")
+        self.assertIsNone(m.channels)
+        for c in (1, 3, 5):
+            x = np.random.default_rng(c).normal(0, .1, (c, 5000)).astype(np.float32)
+            self.assertEqual(m.predict(x, 8000).shape, x.shape)
+        net = m.net
+        x = torch.randn(2, 3000)
+        spec = net.stft(x)  # STFT/iSTFT with the bleeding phase reconstructs the input
+        y = torch.istft(spec, net.config.n_fft, net.config.hop, net.config.n_fft, window=net.window,
+                        center=True, length=3000)
+        torch.testing.assert_close(y, x, atol=1e-5, rtol=1e-4)
 
     def test_girnet_graph_and_save_load(self):
         m = _tiny("girnet")
@@ -91,7 +108,7 @@ class FinetuneTests(unittest.TestCase):
         clean = [rng.normal(0, .1, (2, 8000)).astype(np.float32) for _ in range(6)]
         pairs = [cb.simulate_bleed(c, 8000, level_db=(-8, -4), seed=i) for i, c in enumerate(clean)]
         mixtures = [p[0] for p in pairs]
-        for arch in ("girnet", "ldwt", "cae"):
+        for arch in ("girnet", "ldwt", "cae", "cganir"):
             m = _tiny(arch)
             kw = {"bleed_matrices": [p[1] for p in pairs]} if arch == "girnet" else {}
             hist = m.finetune(mixtures, clean, 8000, epochs=3, steps_per_epoch=15, batch_size=2, lr=3e-3,
@@ -144,6 +161,15 @@ class ReleasedWeightTests(unittest.TestCase):
 
     def test_ldwt(self):
         self._check("ldwt")
+
+    def test_cganir(self):
+        if not _have_weights("cganir"):
+            self.skipTest("cganir weights not available")
+        m = cb.from_pretrained("cganir", device="cpu", progress=False)
+        x = cb.simulate_bleed(np.random.default_rng(0).normal(0, .1, (2, 22050)).astype(np.float32),
+                              level_db=(-12, -12))[0]
+        self.assertEqual(m(x, 22050).shape, x.shape)
+        self.assertEqual(m(x[:1], 22050).shape, (1, 22050))
 
     def test_cae_single_and_multi(self):
         self.assertEqual(self._check("cae", stems=["vocals"]).channels, 1)

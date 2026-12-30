@@ -3,23 +3,23 @@
 # CleanBleed
 
 CleanBleed is a Python library for microphone bleed (interference) reduction in
-close-microphone multitrack recordings. It ships pretrained **GIRNet**, **LDWT** and
-**CAE** models that load in one line, applies the training-free **CleanBleed
+close-microphone multitrack recordings. It ships pretrained **GIRNet**, **LDWT**,
+**CAE** and **cGANIR** models that load in one line, applies the training-free **CleanBleed
 post-filter** to their output by default, and lets you **fine-tune** any of them on
 your own recordings. Each microphone is associated with one intended source;
 outputs keep the order, rate, length and scale of the input tracks.
 
 > **Scope.** The pretrained networks are **music** models: they were trained on
 > close-microphone multitrack recordings simulated from MUSDB18 pop/rock stems,
-> with a **fixed number of microphones** and, for `girnet` and `ldwt`, a **fixed
-> microphone order** (see [Which model for my recording?](#which-model-for-my-recording)).
+> with a **fixed number of microphones** (CAE and cGANIR process each microphone on
+> its own) and, for `girnet` and `ldwt`, a **fixed microphone order** (see [Which model for my recording?](#which-model-for-my-recording)).
 > They are not speech, orchestral or live-PA models, and performance outside
 > their training domain is not guaranteed. Fine-tune them on your own material, or use the training-free methods (KAMIR, post-filter, DSP baselines),
 > which make no assumption about instruments.
 
 ```mermaid
 flowchart LR
-    A[Close-mic tracks] --> B[Pretrained model<br/>GIRNet / LDWT / CAE]
+    A[Close-mic tracks] --> B[Pretrained model<br/>GIRNet / LDWT / CAE / cGANIR]
     B --> C[CleanBleed post-filter<br/>default, postprocess='none' to skip]
     C --> D[Cleaned tracks]
     B -.-> E[GIRNet bleed graph A]
@@ -55,7 +55,7 @@ use pre-downloaded files offline). `cleanbleed download` fetches them all.
 For repeated use, load the model once:
 
 ```python
-model = cb.from_pretrained("girnet")          # or "girnet-2ch", "girnet-3ch", "ldwt", "cae"
+model = cb.from_pretrained("girnet")          # or "girnet-2ch", "girnet-3ch", "ldwt", "cae", "cganir"
 y = model(x, sr)                              # with post-filter
 y_raw = model(x, sr, postprocess="none")      # network output only
 result = model.process(x, sr)                 # Result: .audio, .raw_estimate, .bleed_A, ...
@@ -84,6 +84,7 @@ cleanbleed remove vocal_mic.wav --model cae --stems vocals -o vocal-clean.wav
 | 2 or 3 close mics, any instruments of a band | `girnet-2ch` / `girnet-3ch` (auto with `model="girnet"`) | music; order-free |
 | 3 close mics: vocals, bass, drums (in that order) | `ldwt` | music; 22.05 kHz native; output lags mics by a few ms |
 | One mic (vocals, bass or drums) | `cae` with `stems=["vocals"]` etc. | music; small gains; no post-filter on one track |
+| Any number of mics, processed one at a time | `cganir` | music; 22.05 kHz; baseline: reduces bleed but adds artefacts (see model card) |
 | Any number of mics, other instruments or ensembles | `kamir` (training-free) or fine-tune a network | KAMIR also returns its estimated leakage matrix |
 | Calibrated mixing matrix known | `linear_unmix` | instantaneous mixing only |
 | Stationary interference with a bleed-only interval | `spectral_subtraction` | one mic |
@@ -101,13 +102,15 @@ silently guessing. `cleanbleed models` prints the same information.
 | `girnet-3ch` | any 3 | 44.1 kHz | all 3-stem subsets of MUSDB18-HQ | 63 MB |
 | `ldwt` | vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed | 126 MB |
 | `cae` | one or more of vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed, one network per stem | 3 MB |
+| `cganir` | any number, each mic separately | 22.05 kHz | MUSDB18 simulated bleed (vocals, bass, drums mics) | 31 MB |
 
 `cb.list_pretrained()` returns the same information. The weights are licensed
 CC BY-NC-SA 4.0 (non-commercial; see [License](#license)). The released files were
 converted from the research checkpoints and checked against them: GIRNet
 reproduces the per-stem SI-SDR of its original convolutive test evaluation, CAE reproduces the
 original predictions sample-exactly, and the PyTorch port of LDWT matches the
-original Keras model to 3e-6 relative error. Details: [docs/models.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/models.md).
+original Keras model to 3e-6 relative error; the cGANIR generator matches the original
+spectrogram pipeline to 1e-6 relative error. Details: [docs/models.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/models.md).
 
 CAE is a single-microphone model; choose stems in microphone order:
 
@@ -162,7 +165,7 @@ y = cb.from_pretrained("my-girnet.pt")(x, sr)
   with fewer than five takes, the last 10% of each) is held out. The best
   validation weights are kept; `save_best="ckpt.pt"` writes them during training.
 - Losses follow each model's training recipe (GIRNet: −SI-SDR + L1 + multi-
-  resolution STFT; LDWT: −SI-SDR + filter-bank regulariser; CAE: magnitude L1).
+  resolution STFT; LDWT: −SI-SDR + filter-bank regulariser; CAE and cGANIR: magnitude L1).
 - `model.net` is a plain `torch.nn.Module`; use your own training loop if needed.
 
 ```bash
@@ -178,7 +181,7 @@ cleanbleed remove take.wav --model my-girnet.pt -o cleaned.wav
 | `spectral_subtraction` | One microphone | Built-in; interference-only time interval |
 | `ratio_mask` | Multiple | Built-in; heuristic gain based on cross-track power |
 | `linear_unmix` | Multiple | Built-in; supplied instantaneous mixing matrix |
-| `cganir`, `cganir_solo` | Multiple / one | Local Keras checkpoint (`[cganir]`/`[solo]` extras) |
+| `cganir-keras`, `cganir_solo` | Multiple / one | Legacy Keras checkpoints (`[cganir]`/`[solo]` extras) |
 | `ldwt-keras`, `cae-keras` | Multiple / one | Legacy Keras checkpoints, see [docs/legacy_adapters.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/legacy_adapters.md) |
 | Custom | Declared by developer | `register_model` or a callable |
 

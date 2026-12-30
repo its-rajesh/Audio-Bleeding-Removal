@@ -42,7 +42,9 @@ _MODELS = {
     "ldwt": ModelInfo("ldwt", "pretrained", "Learnable PR-DWT U-Net", "multi", 3, MUSIC, ("vocals", "bass", "drums"), 22050),
     "cae": ModelInfo("cae", "pretrained", "Per-stem CAE magnitude mask; choose stems=[...] in mic order", "both", None, MUSIC,
                      ("vocals", "bass", "drums"), 22050),
-    "cganir": ModelInfo("cganir", "local checkpoint", "Multichannel waveform Keras generator", "multi", None, MUSIC),
+    "cganir": ModelInfo("cganir", "pretrained", "cGAN magnitude-spectrogram U-Net, applied to each mic separately", "both", None, MUSIC,
+                        None, 22050),
+    "cganir-keras": ModelInfo("cganir-keras", "local checkpoint", "Legacy multichannel waveform Keras generator", "multi", None, MUSIC),
     "cganir_solo": ModelInfo("cganir_solo", "local checkpoint", "Solo vocal cGANIR dB spectrogram", "single", 1, MUSIC, ("vocals",)),
     "ldwt-keras": ModelInfo("ldwt-keras", "local checkpoint", "Legacy Keras LDWT checkpoint + upstream repo", "multi", None, MUSIC),
     "cae-keras": ModelInfo("cae-keras", "local checkpoint", "Legacy Keras nine-frame CAE checkpoint", "single", 1, MUSIC),
@@ -50,7 +52,7 @@ _MODELS = {
     "ratio_mask": ModelInfo("ratio_mask", "built-in", "Cross-channel power-ratio heuristic; assumes comparable mic gains", "multi"),
     "linear_unmix": ModelInfo("linear_unmix", "built-in", "Needs a calibrated instantaneous mixing matrix", "multi"),
 }
-PRETRAINED = ("girnet", "girnet-2ch", "girnet-3ch", "ldwt", "cae")
+PRETRAINED = ("girnet", "girnet-2ch", "girnet-3ch", "ldwt", "cae", "cganir")
 _CUSTOM = {}
 
 
@@ -382,7 +384,7 @@ def load_model(name, **options):
         return _solo_keras(variant=name, **options)
     if name == "ldwt-keras":
         return _ldwt(**options)
-    if name == "cganir":
+    if name == "cganir-keras":
         return _cganir(**options)
     if name in _CUSTOM:
         return _CUSTOM[name](**options)

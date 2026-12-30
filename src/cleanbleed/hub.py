@@ -27,7 +27,7 @@ class PretrainedInfo:
     name: str
     architecture: str
     sample_rate: int
-    channels: int
+    channels: int | None  # None: any number of tracks (processed one by one)
     stems: tuple | None
     description: str
     training: str
