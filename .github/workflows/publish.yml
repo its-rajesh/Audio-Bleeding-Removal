@@ -31,7 +31,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
     needs: build
     runs-on: ubuntu-latest
-    environment: testpypi
+    environment: pypi  # matches the trusted publisher registered on test.pypi.org
     permissions:
       id-token: write
     steps:
