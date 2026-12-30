@@ -11,3 +11,4 @@ dist/
 *.pth
 *.keras
 *.h5
+release/

@@ -1,0 +1,75 @@
+{
+  "release": "v0.4.0",
+  "url": "https://github.com/its-rajesh/Audio-Bleeding-Removal/releases/download/{release}/{file}",
+  "weights_license": "CC-BY-NC-SA-4.0",
+  "models": {
+    "girnet": {
+      "file": "girnet.pt",
+      "sha256": "6fe3d76d39ceb8c4ce36efe48ed6c4609918965aa7fb9f38f4c1ff7465527319",
+      "bytes": 62707931,
+      "architecture": "girnet",
+      "sample_rate": 44100,
+      "channels": 4,
+      "stems": [
+        "vocals",
+        "drums",
+        "bass",
+        "other"
+      ],
+      "description": "GIRNet V4, 4 close mics, convolutive (SPL) model",
+      "training": "MUSDB18-HQ stems rendered with simulated room impulse responses (paper_spl/convolutive)"
+    },
+    "girnet-2ch": {
+      "file": "girnet-2ch.pt",
+      "sha256": "6b2a7b15290364c26c365930703f80dcb0bf9571269e0100e9ca6145a8ac7344",
+      "bytes": 62714843,
+      "architecture": "girnet",
+      "sample_rate": 44100,
+      "channels": 2,
+      "stems": null,
+      "description": "GIRNet V4, any 2 close mics",
+      "training": "All ordered 2-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"
+    },
+    "girnet-3ch": {
+      "file": "girnet-3ch.pt",
+      "sha256": "15c20c2a5fdc70f0b649add2c34819ed2b51031f39836103492107c67c2c4977",
+      "bytes": 62714843,
+      "architecture": "girnet",
+      "sample_rate": 44100,
+      "channels": 3,
+      "stems": null,
+      "description": "GIRNet V4, any 3 close mics",
+      "training": "All ordered 3-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"
+    },
+    "ldwt": {
+      "file": "ldwt.pt",
+      "sha256": "66cf66e431ed7c0dc967bc0310efd80b344b5aeaa714d5dcf23dce1d48fd81d2",
+      "bytes": 125542561,
+      "architecture": "ldwt",
+      "sample_rate": 22050,
+      "channels": 3,
+      "stems": [
+        "vocals",
+        "bass",
+        "drums"
+      ],
+      "description": "Learnable PR-DWT + U-Net, 3 close mics (vocals, bass, drums)",
+      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain), Table-2 'PRE' model L2_F11"
+    },
+    "cae": {
+      "file": "cae.pt",
+      "sha256": "d6fca9efbd08013e471e6ad86e5e6d941de9b5475a8cf42d40dd086ae7c6f58e",
+      "bytes": 3290449,
+      "architecture": "cae",
+      "sample_rate": 22050,
+      "channels": 1,
+      "stems": [
+        "vocals",
+        "bass",
+        "drums"
+      ],
+      "description": "Plain CAE magnitude mask, one model per stem",
+      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain)"
+    }
+  }
+}

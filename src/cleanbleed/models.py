@@ -1,4 +1,7 @@
-"""Model registry and explicit checkpoint adapters; no random-weight fallbacks."""
+"""Model registry: pretrained networks, built-in baselines and checkpoint adapters.
+
+No random-weight fallbacks: a model either loads trained weights or fails.
+"""
 from dataclasses import dataclass
 from pathlib import Path
 from importlib import import_module
@@ -21,15 +24,20 @@ class ModelInfo:
 
 _MODELS = {
     "kamir": ModelInfo("kamir", "built-in", "Training-free KAMIR-style spectral backfitting", "multi"),
-    "girnet": ModelInfo("girnet", "local checkpoint", "GIRNet V4 PyTorch; canonical 4 tracks, checkpoint-specific", "multi"),
-    "ldwt": ModelInfo("ldwt", "local checkpoint", "Learnable DWT; canonical 3 tracks, checkpoint-specific", "multi"),
+    "girnet": ModelInfo("girnet", "pretrained", "GIRNet V4 (SPL), 4 mics: vocals, drums, bass, other; 44.1 kHz", "multi", 4),
+    "girnet-2ch": ModelInfo("girnet-2ch", "pretrained", "GIRNet V4, any 2 close mics; 44.1 kHz", "multi", 2),
+    "girnet-3ch": ModelInfo("girnet-3ch", "pretrained", "GIRNet V4, any 3 close mics; 44.1 kHz", "multi", 3),
+    "ldwt": ModelInfo("ldwt", "pretrained", "Learnable PR-DWT U-Net, 3 mics: vocals, bass, drums; 22.05 kHz", "multi", 3),
+    "cae": ModelInfo("cae", "pretrained", "Per-stem CAE (vocals/bass/drums); one mic, or several with stems=[...]", "both"),
     "cganir": ModelInfo("cganir", "local checkpoint", "Multichannel waveform Keras generator", "multi"),
-    "cae": ModelInfo("cae", "local checkpoint", "Solo CAE magnitude spectrogram, target-specific weights", "single", 1),
     "cganir_solo": ModelInfo("cganir_solo", "local checkpoint", "Solo vocal cGANIR dB spectrogram, target-specific weights", "single", 1),
+    "ldwt-keras": ModelInfo("ldwt-keras", "local checkpoint", "Legacy Keras LDWT checkpoint + upstream repo", "multi"),
+    "cae-keras": ModelInfo("cae-keras", "local checkpoint", "Legacy Keras nine-frame CAE checkpoint", "single", 1),
     "spectral_subtraction": ModelInfo("spectral_subtraction", "built-in", "Noise-only profile required; stationary interference baseline", "single", 1),
     "ratio_mask": ModelInfo("ratio_mask", "built-in", "Cross-channel power-ratio heuristic; assumes comparable microphone gains", "multi"),
     "linear_unmix": ModelInfo("linear_unmix", "built-in", "Calibrated instantaneous mixing matrix required", "multi"),
 }
+PRETRAINED = ("girnet", "girnet-2ch", "girnet-3ch", "ldwt", "cae")
 _CUSTOM = {}
 
 
@@ -50,7 +58,7 @@ def list_models(*, channels=None, input_mode=None):
 
 
 def check_model_input(name, channels):
-    info = _MODELS.get(name.lower())
+    info = _MODELS.get(name.lower()) if isinstance(name, str) else None
     if info is not None and info not in list_models(channels=channels):
         raise ValueError(f"{name} requires {info.input_mode}-microphone input; got {channels} track(s)")
 
@@ -133,42 +141,6 @@ def _rate_wrapper(audio, sr, native_sr, window, fn, overlap, on_window=None):
     if y.shape[-1] < n:
         y = np.pad(y, ((0, 0), (0, n-y.shape[-1])))
     return y[:, :n]
-
-
-def _girnet(checkpoint=None, repo_path=None, device="cpu", overlap=.25):
-    path = _checkpoint(checkpoint)
-    try:
-        import torch
-        mod = _source_import("girnet.model", repo_path)
-    except ImportError as exc:
-        raise ImportError("Install cleanbleed[girnet] and provide the GIRNet repository as repo_path") from exc
-    state = torch.load(path, map_location=device, weights_only=True)
-    model = mod.GIRNetSeparator(mod.ModelConfig(**state["model_config"])).to(device)
-    model.load_state_dict(state["model"], strict=True)
-    model.eval()
-
-    def predict_with_graph(x, sr):
-        if x.shape[0] != model.config.channels:
-            raise ValueError(f"GIRNet checkpoint expects {model.config.channels} ordered tracks")
-        if getattr(model.config, "mode", "girnet") != "girnet":
-            raise ValueError("GIRNet bleed A requires a GIRNet-mode checkpoint")
-        matrices, intervals = [], []
-        def block(b):
-            with torch.inference_mode():
-                out = model(torch.from_numpy(b[None]).to(device))
-                A = out["adjacency"][0].cpu().numpy()
-                if A.shape != (len(b), len(b)) or not np.isfinite(A).all():
-                    raise ValueError("Unexpected GIRNet adjacency shape or nonfinite A")
-                matrices.append(A.copy())
-                return out["estimate"][0].cpu().numpy()
-        def interval(start, end):
-            intervals.append((start/44100, min(end/44100, x.shape[-1]/sr)))
-        y = _rate_wrapper(x, sr, 44100, 220500, block, overlap, interval)
-        return y, np.stack(matrices), np.asarray(intervals)
-    def infer(x, sr):
-        return predict_with_graph(x, sr)[0]
-    infer.predict_with_graph = predict_with_graph
-    return infer
 
 
 def _ldwt(checkpoint=None, repo_path=None, levels=2, native_sr=22050,
@@ -361,11 +333,15 @@ def load_model(name, **options):
         return lambda x, sr: ratio_mask(x, **options)
     if name == "linear_unmix":
         return lambda x, sr: linear_unmix(x, **options)
-    if name in ("cae", "cganir_solo"):
+    if name in PRETRAINED:
+        from .pretrained import from_pretrained
+        checkpoint = options.pop("checkpoint", None)
+        return from_pretrained(checkpoint or name, **options)
+    if name == "cae-keras":
+        return _solo_keras(variant="cae", **options)
+    if name == "cganir_solo":
         return _solo_keras(variant=name, **options)
-    if name == "girnet":
-        return _girnet(**options)
-    if name == "ldwt":
+    if name == "ldwt-keras":
         return _ldwt(**options)
     if name == "cganir":
         return _cganir(**options)
