@@ -17,7 +17,8 @@
         "other"
       ],
       "description": "GIRNet V4, 4 close mics, convolutive (SPL) model",
-      "training": "MUSDB18-HQ stems rendered with simulated room impulse responses (paper_spl/convolutive)"
+      "training": "MUSDB18-HQ stems rendered with simulated room impulse responses (paper_spl/convolutive)",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "girnet-2ch": {
       "file": "girnet-2ch.pt",
@@ -28,7 +29,8 @@
       "channels": 2,
       "stems": null,
       "description": "GIRNet V4, any 2 close mics",
-      "training": "All ordered 2-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"
+      "training": "All ordered 2-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "girnet-3ch": {
       "file": "girnet-3ch.pt",
@@ -39,7 +41,8 @@
       "channels": 3,
       "stems": null,
       "description": "GIRNet V4, any 3 close mics",
-      "training": "All ordered 3-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"
+      "training": "All ordered 3-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "ldwt": {
       "file": "ldwt.pt",
@@ -54,7 +57,8 @@
         "drums"
       ],
       "description": "Learnable PR-DWT + U-Net, 3 close mics (vocals, bass, drums)",
-      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain), Table-2 'PRE' model L2_F11"
+      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain), Table-2 'PRE' model L2_F11",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "cae": {
       "file": "cae.pt",
@@ -69,7 +73,8 @@
         "drums"
       ],
       "description": "Plain CAE magnitude mask, one model per stem",
-      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain)"
+      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain)",
+      "domain": "music (close-mic multitrack, pop/rock stems)"
     }
   }
 }

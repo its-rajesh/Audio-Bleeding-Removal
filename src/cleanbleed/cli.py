@@ -29,7 +29,7 @@ def main(argv=None):
     remove.add_argument("-o", "--output", required=True)
     remove.add_argument("--model", default="kamir")
     remove.add_argument("--checkpoint")
-    remove.add_argument("--graph-output", help="GIRNet predicted A matrices in JSON; no references")
+    remove.add_argument("--graph-output", help="Reference-free bleed matrix A (GIRNet or KAMIR) in JSON")
     remove.add_argument("--repo-path")
     remove.add_argument("--predictor", help="Explicit local module:function for an already configured inference callable")
     remove.add_argument("--model-options", default="{}", help="JSON object")
@@ -65,8 +65,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "models":
-            for model in list_models(channels=args.channels):
-                print(f"{model.name:20} [{model.input_mode}; {model.status}] {model.description}")
+            print(f"{'model':20} {'tracks':7} {'mic order':28} {'rate':6} {'status':16} domain / notes")
+            for m in list_models(channels=args.channels):
+                tracks = str(m.channels) if m.channels else ("1+" if m.input_mode == "both" else "1" if m.input_mode == "single" else "2+")
+                order = ", ".join(m.stems) if m.stems else "any"
+                rate = f"{m.sample_rate//1000 if m.sample_rate % 1000 == 0 else m.sample_rate/1000}k" if m.sample_rate else "any"
+                print(f"{m.name:20} {tracks:7} {order:28} {rate:6} {m.status:16} {m.domain}; {m.description}")
             return 0
         if args.command == "download":
             from .hub import download
@@ -112,7 +116,7 @@ def main(argv=None):
             if args.graph_output:
                 if result.bleed_A is None:
                     raise ValueError("Selected model did not return a bleed graph")
-                Path(args.graph_output).write_text(json.dumps(_jsonable({"A": result.bleed_A, "A_windows": result.bleed_A_windows, "intervals_seconds": result.bleed_A_times}), indent=2)+"\n")
+                Path(args.graph_output).write_text(json.dumps(_jsonable({"kind": result.bleed_A_kind, "A": result.bleed_A, "A_windows": result.bleed_A_windows, "intervals_seconds": result.bleed_A_times}), indent=2)+"\n")
             result.save(args.output)
             print(f"Saved {args.output} ({result.audio.shape[0]} tracks, {result.sample_rate} Hz)")
             return 0

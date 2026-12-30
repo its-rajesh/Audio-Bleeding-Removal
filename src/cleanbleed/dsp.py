@@ -20,12 +20,17 @@ def _istft(z, n, n_fft, hop):
     return x[..., :n].astype(np.float32)
 
 
-def kamir(audio, *, n_fft=8192, hop=None, iterations=5, min_leakage=0.05):
+def kamir(audio, *, n_fft=8192, hop=None, iterations=5, min_leakage=0.05, return_leakage=False):
     """KAMIR-style port of the repository's backfitting baseline.
 
     Frequency-dependent nonnegative mixing with Wiener masks, beta=0 update.
     Corrected to use gain-compensated power consistently and dynamic track count.
     Not a bitwise reproduction of the archived script or reported paper results.
+
+    With ``return_leakage=True`` also returns the fitted interference model:
+    ``energy[i, j]`` = modelled energy of source j's image at microphone i,
+    ``leakage[i, j, f]`` = amplitude of source j at mic i relative to its own mic j
+    (frequency bin f; diagonal 1). Derived from the fitted model only, no references.
     """
     if not 0 < min_leakage < 1 or iterations < 1:
         raise ValueError("Invalid leakage floor or iteration count")
@@ -50,7 +55,17 @@ def kamir(audio, *, n_fft=8192, hop=None, iterations=5, min_leakage=0.05):
         L = np.maximum(L / np.maximum(L.sum(axis=1, keepdims=True), EPS), min_leakage)
     total = np.maximum(np.einsum("ijf,jft->ift", L, p), EPS)
     own = L[np.arange(c), np.arange(c), :, None] * p
-    return _istft(np.clip(own / total, 0, 1) * z * gain[..., None], audio.shape[-1], n_fft, hop)
+    y = _istft(np.clip(own / total, 0, 1) * z * gain[..., None], audio.shape[-1], n_fft, hop)
+    if not return_leakage:
+        return y
+    # Undo the per-mic gain compensation: image power of source j at mic i is
+    # gain[i]^2 L[i, j] p[j]; at its own mic, gain[j]^2 L[j, j] p[j].
+    g2 = (gain.astype(np.float64)) ** 2                      # C,F
+    img = g2[:, None, :] * L                                # i,j,F
+    energy = np.einsum("ijf,jf->ij", img, p.sum(axis=-1))
+    own_img = img[np.arange(c), np.arange(c)]               # j,F
+    leakage = np.sqrt(img / np.maximum(own_img[None], EPS))
+    return y, {"energy": energy, "leakage": leakage}
 
 
 def residual_mask(mixture, estimate, *, strength=0.5, floor=0.15, n_fft=2048, hop=None):

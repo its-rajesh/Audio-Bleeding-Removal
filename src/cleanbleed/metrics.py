@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 import warnings
 import numpy as np
-from scipy.signal import correlate, correlation_lags
+from scipy.signal import correlate, correlation_lags, fftconvolve
+from scipy.linalg import toeplitz
 from scipy.fft import rfft, irfft, next_fast_len
 from scipy.sparse.linalg import LinearOperator, lsmr
 from .audio import validate_audio
@@ -161,8 +162,96 @@ def sir_b(reference, estimate, *, filter_length=512, regularization=1e-3,
     return BleedMatrix(E, B, vals, explained, d, conv)
 
 
-def evaluate(reference, estimate, *, mixture=None, contributions=None, bleed_options=None):
-    """Per-track SI-SDR, SIR, SAR, and SIR(B); optionally before/after improvements.
+# --------------------------------------------------------------------------- BSS Eval
+def _bss_project(refs, est, flen):
+    """Least-squares projection of est onto all refs filtered by flen-tap FIR filters."""
+    nsrc, n = refs.shape
+    refs = np.hstack((refs, np.zeros((nsrc, flen - 1))))
+    est = np.hstack((est, np.zeros(flen - 1)))
+    n_fft = int(2 ** np.ceil(np.log2(n + flen - 1.0)))
+    sf = np.fft.fft(refs, n=n_fft, axis=1)
+    sef = np.fft.fft(est, n=n_fft)
+    G = np.zeros((nsrc * flen, nsrc * flen))
+    for i in range(nsrc):
+        for j in range(i, nsrc):
+            ssf = np.real(np.fft.ifft(sf[i] * np.conj(sf[j])))
+            ss = toeplitz(np.hstack((ssf[0], ssf[-1:-flen:-1])), r=ssf[:flen])
+            G[i * flen:(i + 1) * flen, j * flen:(j + 1) * flen] = ss
+            G[j * flen:(j + 1) * flen, i * flen:(i + 1) * flen] = ss.T
+    D = np.zeros(nsrc * flen)
+    for i in range(nsrc):
+        ssef = np.real(np.fft.ifft(sf[i] * np.conj(sef)))
+        D[i * flen:(i + 1) * flen] = np.hstack((ssef[0], ssef[-1:-flen:-1]))
+    try:
+        C = np.linalg.solve(G, D)
+    except np.linalg.LinAlgError:
+        C = np.linalg.lstsq(G, D, rcond=None)[0]
+    C = C.reshape(flen, nsrc, order="F")
+    proj = np.zeros(n + flen - 1)
+    for i in range(nsrc):
+        proj += fftconvolve(C[:, i], refs[i])[:n + flen - 1]
+    return proj
+
+
+def _bss_one(refs, est, j, flen):
+    n = refs.shape[1]
+    s_true = np.hstack((refs[j], np.zeros(flen - 1)))
+    e_spat = _bss_project(refs[j:j + 1], est, flen) - s_true
+    e_interf = _bss_project(refs, est, flen) - s_true - e_spat
+    e_artif = -s_true - e_spat - e_interf
+    e_artif[:n] += est
+    s_filt = s_true + e_spat
+    return (_db(np.sum(s_filt ** 2), np.sum((e_interf + e_artif) ** 2)),
+            _db(np.sum(s_filt ** 2), np.sum(e_interf ** 2)) if len(refs) > 1 else np.inf,
+            _db(np.sum((s_filt + e_interf) ** 2), np.sum(e_artif ** 2)))
+
+
+def bss_eval(reference, estimate, *, filter_length=512, window=None, hop=None):
+    """BSS Eval source metrics (SDR, SIR, SAR in dB) per ordered track.
+
+    Implements the time-invariant 512-tap distortion-filter decomposition of
+    Vincent, Gribonval & Fevotte (2006), with the definitions of
+    ``mir_eval.separation.bss_eval_sources`` (no permutation search: track i is
+    scored against reference i; the other references define interference).
+    With ``window``/``hop`` in samples, metrics are computed on independent frames
+    and the median over frames with an active reference is returned (as in
+    ``bss_eval_sources_framewise``/museval-style reporting). This is the
+    "traditional" SDR; ``sdr`` in this module is the plain waveform SDR.
+    """
+    ref = validate_audio(reference).astype(np.float64)
+    est = validate_audio(estimate).astype(np.float64)
+    if ref.shape != est.shape:
+        raise ValueError("Reference and estimate must have equal ordered shape")
+    if filter_length < 1 or filter_length > ref.shape[-1]:
+        raise ValueError("filter_length must be in [1, samples]")
+    c, n = ref.shape
+    if window is None:
+        frames = [(0, n)]
+    else:
+        hop = window if hop is None else hop
+        if not 0 < hop <= window <= n:
+            raise ValueError("Require 0 < hop <= window <= samples")
+        frames = [(a, a + window) for a in range(0, n - window + 1, hop)]
+    out = np.full((3, c, len(frames)), np.nan)
+    for f, (a, b) in enumerate(frames):
+        r, e = ref[:, a:b], est[:, a:b]
+        for j in range(c):
+            if np.sum(r[j] ** 2) <= EPS:
+                continue
+            out[:, j, f] = _bss_one(r, e[j], j, min(filter_length, b - a))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        agg = np.nanmedian(out, axis=-1)
+    return {"sdr": agg[0], "sir": agg[1], "sar": agg[2]}
+
+
+def evaluate(reference, estimate, *, mixture=None, contributions=None, bleed_options=None,
+             bss=True, bss_options=None):
+    """Per-track metrics; optionally before/after improvements (pass ``mixture``).
+
+    Keys: si_sdr, sdr (plain waveform), sir/sar (instantaneous projection),
+    bss_sdr/bss_sir/bss_sar (BSS Eval, 512-tap filters; ``bss=False`` to skip),
+    sir_b + bleed_matrix (FIR effective bleed matrix, >= 2 tracks).
 
     contributions, if available, is (receiver, source, sample) with actual
     receiver-specific waveforms. Otherwise ordered reference channels are
@@ -184,6 +273,11 @@ def evaluate(reference, estimate, *, mixture=None, contributions=None, bleed_opt
             sir, sar = zip(*(sir_sar(ref if sources is None else sources[i], y[i], i)
                              for i in range(len(ref))))
             out.update(sir=np.array(sir), sar=np.array(sar))
+        if bss:
+            m = bss_eval(ref, y, **(bss_options or {}))
+            out.update(bss_sdr=m["sdr"], bss_sar=m["sar"])
+            if len(ref) > 1:
+                out["bss_sir"] = m["sir"]
         if len(ref)>1:
             b = sir_b(ref,y,**(bleed_options or {}))
             out.update(sir_b=b.sir_db, bleed_matrix=b.B, explained_percent=b.explained_percent,
@@ -194,5 +288,5 @@ def evaluate(reference, estimate, *, mixture=None, contributions=None, bleed_opt
     if mixture is not None:
         before = one(mixture)
         result["before"] = before
-        result["improvement"] = {key: after[key]-before[key] for key in ("si_sdr", "sdr", "sir", "sar", "sir_b") if key in after}
+        result["improvement"] = {key: after[key]-before[key] for key in ("si_sdr", "sdr", "sir", "sar", "bss_sdr", "bss_sir", "bss_sar", "sir_b") if key in after}
     return result

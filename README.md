@@ -9,6 +9,15 @@ post-filter** to their output by default, and lets you **fine-tune** any of them
 your own recordings. Each microphone is associated with one intended source;
 outputs keep the order, rate, length and scale of the input tracks.
 
+> **Scope.** The pretrained networks are **music** models: they were trained on
+> close-microphone multitrack recordings simulated from MUSDB18 pop/rock stems,
+> with a **fixed number of microphones** and, for `girnet` and `ldwt`, a **fixed
+> microphone order** (see [Which model for my recording?](#which-model-for-my-recording)).
+> They are not speech, orchestral or live-PA models; in our tests on orchestral
+> spot-microphone recordings they did not generalise. Fine-tune them on your own
+> material, or use the training-free methods (KAMIR, post-filter, DSP baselines),
+> which make no assumption about instruments.
+
 ```mermaid
 flowchart LR
     A[Close-mic tracks] --> B[Pretrained model<br/>GIRNet / LDWT / CAE]
@@ -67,6 +76,22 @@ cleanbleed remove vocals.wav drums.wav bass.wav other.wav --model girnet -o clea
 cleanbleed remove mics.wav --model girnet --postprocess none -o raw.wav
 cleanbleed remove vocal_mic.wav --model cae --stems vocals -o vocal-clean.wav
 ```
+
+## Which model for my recording?
+
+| Your recording | Use | Notes |
+|---|---|---|
+| 4 close mics: vocals, drums, bass, other (in that order) | `girnet` | music; 44.1 kHz native; predicts a bleed graph |
+| 2 or 3 close mics, any instruments of a band | `girnet-2ch` / `girnet-3ch` (auto with `model="girnet"`) | music; order-free |
+| 3 close mics: vocals, bass, drums (in that order) | `ldwt` | music; 22.05 kHz native; output lags mics by a few ms |
+| One mic (vocals, bass or drums) | `cae` with `stems=["vocals"]` etc. | music; small gains; no post-filter on one track |
+| Any number of mics, other instruments or ensembles | `kamir` (training-free) or fine-tune a network | KAMIR also returns its estimated leakage matrix |
+| Calibrated mixing matrix known | `linear_unmix` | instantaneous mixing only |
+| Stationary interference with a bleed-only interval | `spectral_subtraction` | one mic |
+
+Stem order matters for `girnet` (4 mics), `ldwt` and `cae`: give the tracks in
+the listed order. Wrong order or wrong count raises an error rather than
+silently guessing. `cleanbleed models` prints the same information.
 
 ## Pretrained models
 
@@ -182,49 +207,61 @@ filter; it may suppress valid target energy when microphone gains or source leve
 Linear unmixing solves a known instantaneous model, not blind or reverberant separation.
 See [baseline notes](docs/baselines.md) for assumptions and literature.
 
-## Evaluation
+## Evaluation and bleed matrices
 
-SI-SDR, SDR, SIR, SAR and SIR(B) require references. GIRNet predicted A is a reference-free diagnostic, not an objective performance metric. A single clean target reference permits SI-SDR and SDR; SIR/SAR also require separate true interference contributions, and SIR(B) requires multiple ordered clean references.
+All metrics are in `cleanbleed.metrics` and work on ordered `(channels, samples)`
+arrays; `cb.evaluate` reports them per track, before and after (with `mixture=`),
+and their improvements.
 
 ```python
-scores = cleanbleed.evaluate(
-    reference=clean_tracks,
-    estimate=result.audio,
-    mixture=audio,
-    bleed_options={"filter_length": 512, "max_delay": 0, "regularization": 1e-3},
-)
-print(scores["after"]["si_sdr"])
-print(scores["after"]["sir_b"])
-print(scores["improvement"]["si_sdr"])
+scores = cb.evaluate(reference=clean_tracks, estimate=result.audio, mixture=mics)
+scores["after"]["bss_sdr"], scores["improvement"]["si_sdr"], scores["after"]["sir_b"]
 ```
 
-- **SDR**: scale-dependent waveform SDR, direct error without alignment/filtering (not BSS Eval SDR).
-- **SI-SDR**: zero-mean scale-invariant SDR.
-- **SIR / SAR**: ordered instantaneous least-squares decomposition, matching the GIRNet projection convention. For convolutive mixtures, pass true receiver-specific `contributions[receiver, source, sample]` if available; otherwise clean tracks are proxy bases. The LDWT paper's earlier two-basis SIR/SAR convention is different.
-- **SIR(B)**: ratio of fitted target FIR component energy to the summed off-diagonal component energies, using a CPU matrix-free MIMO ridge fit and optional per-pair delay estimation. Returns the bleed matrix, explained percentage, convergence diagnostics, and fitted delays. It is not necessarily numerically identical to the research TensorFlow solver.
-- No permutation search or automatic time alignment is applied to SI-SDR/SIR/SAR. SIR(B) alignment is explicitly controlled by `max_delay` in samples. Undefined silent or ambiguous metrics are NaN (JSON null).
+| Metric | Needs | Definition |
+|---|---|---|
+| `si_sdr` | target reference | zero-mean scale-invariant SDR |
+| `sdr` | target reference | plain waveform SDR, no filtering |
+| `bss_sdr`, `bss_sir`, `bss_sar` | all ordered references | **BSS Eval** (Vincent et al. 2006), 512-tap distortion filters; identical to `mir_eval.separation.bss_eval_sources` without permutation (verified to 1e-4 dB); `bss_eval(..., window=, hop=)` gives the framewise median |
+| `sir`, `sar` | all references, or true `contributions` | instantaneous least-squares projection (GIRNet paper convention) |
+| `sir_b`, `bleed_matrix` | ≥ 2 ordered references | **SIR(B)**: FIR fit of each output on all references; `B[i, j]` = energy share of source j in output i |
+
+Two models also give a **reference-free** interference matrix in `Result.bleed_A`
+(receiver i, source j); `Result.bleed_A_kind` says which:
+
+| Model | `bleed_A_kind` | Meaning |
+|---|---|---|
+| GIRNet | `girnet_learned_edge` | predicted graph: learned edge strengths in [0, 1], zero diagonal; per 5-s window in `bleed_A_windows`/`bleed_A_times` |
+| KAMIR | `kamir_energy_share` | fitted interference model: energy share of source j at mic i (same convention as SIR(B)'s `B`); `bleed_info` holds `estimated_input_sir_db` and `leakage_per_frequency` (C, C, F) |
+
+```python
+r = cb.clean(mics, sr, model="kamir", postprocess="none")
+r.bleed_A, r.bleed_info["estimated_input_sir_db"]      # no references needed
+B = cb.sir_b(clean_tracks, mics).B                      # reference-based counterpart
+```
+
+GIRNet's A is a learned quantity, not calibrated energy, so compare its ranking,
+not its values, with `B`. KAMIR's A is a model estimate: in a synthetic
+three-mic test with true input SIR(B) of 11–13 dB it estimated 1–8 dB, i.e. it
+overestimated bleed, partly because of its `min_leakage` floor (0.05 by default).
+Use long windows (`chunk_seconds` 30 s by default, or `None`): in short windows
+where a source is silent, KAMIR still assigns it energy and the matrix is unreliable.
+
+- No permutation search or automatic alignment is applied. SIR(B) alignment is
+  set explicitly with `max_delay` (samples). Undefined metrics are NaN (JSON null).
+- For long recordings, SIR(B) and BSS Eval are costly; use `bss_options={"window": ...}`
+  or crop, and check SIR(B)'s `explained_percent` and convergence.
 
 ```bash
-cleanbleed evaluate --reference target.wav --estimate cleaned.wav --mixture mixture.wav --filter-length 512 -o scores.json
+cleanbleed evaluate --reference target.wav --estimate cleaned.wav --mixture mixture.wav -o scores.json
 ```
-
-For long recordings or large FIR orders, SIR(B) is computationally demanding. Check fit convergence and explained percentage before interpreting it.
-
-## Reference-free GIRNet graph
-
-GIRNet also predicts a directed bleed graph: `A[i, j]` is the learned edge from
-source j to microphone i (zero diagonal). It needs no references and is a learned
-graph, not a measured transfer function.
-
-```python
-result = cb.from_pretrained("girnet").process(mics, sr)
-A = result.bleed_A                  # mean over 5-s windows
-A_by_window = result.bleed_A_windows  # (windows, C, C); times in result.bleed_A_times
-```
-
-`cleanbleed remove ... --model girnet --graph-output bleed.json` exports it.
 
 ## Add a model
+
+To add a new pretrained network to the package (architecture in `src/cleanbleed/nn/`,
+export and check in `tools/export_pretrained.py`, registry entry, release asset),
+follow [docs/adding_models.md](docs/adding_models.md). For your own use without
+releasing weights, register a factory:
 
 A new model should return a finite waveform array of the same shape and order as the input, with no implicit sample-rate or channel-order changes.
 
@@ -287,5 +324,45 @@ of the library.
 
 ## Citation
 
-If you use the models, please cite the corresponding papers (GIRNet, LDWT); see
-[the archived research README](legacy/RESEARCH_README.md).
+Please cite the paper behind each model or metric you use. Papers marked
+*under review* have no final reference yet; cite them as below and check back
+for the published version.
+
+| Component | Paper | Status | Code |
+|---|---|---|---|
+| `girnet`, `girnet-2ch`, `girnet-3ch`, GIRNet bleed graph A | R. Rameshbabu, S. Reddy, P. Rajan and R. M. Corey, "GIRNet: Directed-Graph Learning for Interpretable Microphone Bleed Reduction," submitted to *IEEE Signal Processing Letters* | under review | [GIRNet](https://github.com/its-rajesh/GIRNet) |
+| `ldwt`, SIR(B) / direct bleed analysis | R. Rameshbabu, R. Fernando and R. M. Corey, "End-to-End Learnable Discrete Wavelet Transform Frontends for Multitrack Music Bleed Reduction" | under review | [LearnableDWT_FrontEnds](https://github.com/its-rajesh/LearnableDWT_FrontEnds) |
+| `cganir`, `cganir_solo` | R. Rajesh, R. Fernando, P. Rajan and R. M. Corey, "Bleed No More: Generative Interference Reduction for Musical Recordings," *Proc. IEEE ICASSP*, 2026 | published | [cGAN-IR](https://github.com/its-rajesh/cGAN-IR) |
+| `cae` (CAE interference reduction) | R. Rajesh and P. Rajan, "Neural Networks for Interference Reduction in Multi-Track Recordings," *Proc. IEEE WASPAA*, New Paltz, NY, 2023, pp. 1–5, [doi:10.1109/WASPAA58266.2023.10248133](https://doi.org/10.1109/WASPAA58266.2023.10248133) | published | [IRMR](https://github.com/its-rajesh/IRMR) |
+| `kamir`, KAMIR leakage matrix | T. Prätzlich, R. M. Bittner, A. Liutkus and M. Müller, "Kernel Additive Modeling for Interference Reduction in Multi-Channel Music Recordings," *Proc. IEEE ICASSP*, 2015, pp. 584–588, [doi:10.1109/ICASSP.2015.7178036](https://doi.org/10.1109/ICASSP.2015.7178036) | published | (reimplementation) |
+| `bss_eval` (SDR/SIR/SAR) | E. Vincent, R. Gribonval and C. Févotte, "Performance Measurement in Blind Audio Source Separation," *IEEE Trans. Audio, Speech, Lang. Process.*, 14(4):1462–1469, 2006, [doi:10.1109/TSA.2005.858005](https://doi.org/10.1109/TSA.2005.858005) | published | |
+| Training data of all pretrained weights | Z. Rafii, A. Liutkus, F.-R. Stöter, S. I. Mimilakis and R. Bittner, "MUSDB18-HQ — an uncompressed version of MUSDB18," 2019, [doi:10.5281/zenodo.3338373](https://doi.org/10.5281/zenodo.3338373) | dataset | |
+
+```bibtex
+@misc{rameshbabu_girnet,
+  author = {Rameshbabu, Rajesh and Reddy, Santhosh and Rajan, Padmanabhan and Corey, Ryan M.},
+  title  = {{GIRNet}: Directed-Graph Learning for Interpretable Microphone Bleed Reduction},
+  note   = {Submitted to IEEE Signal Processing Letters, under review}
+}
+@misc{rameshbabu_ldwt,
+  author = {Rameshbabu, Rajesh and Fernando, Rashen and Corey, Ryan M.},
+  title  = {End-to-End Learnable Discrete Wavelet Transform Frontends for Multitrack Music Bleed Reduction},
+  note   = {Under review}
+}
+@inproceedings{rajesh2026bleednomore,
+  author    = {Rajesh, R. and Fernando, Rashen and Rajan, Padmanabhan and Corey, Ryan M.},
+  title     = {Bleed No More: Generative Interference Reduction for Musical Recordings},
+  booktitle = {Proc. IEEE Int. Conf. Acoustics, Speech and Signal Processing (ICASSP)},
+  year      = {2026}
+}
+@inproceedings{rajesh2023neural,
+  author    = {Rajesh, R. and Rajan, Padmanabhan},
+  title     = {Neural Networks for Interference Reduction in Multi-Track Recordings},
+  booktitle = {Proc. IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA)},
+  year      = {2023},
+  pages     = {1--5},
+  doi       = {10.1109/WASPAA58266.2023.10248133}
+}
+```
+
+The CleanBleed post-filter has no paper yet; cite this repository for it.
