@@ -1,12 +1,12 @@
 {
-  "release": "v0.4.0",
+  "release": "v0.5.1",
   "url": "https://github.com/its-rajesh/Audio-Bleeding-Removal/releases/download/{release}/{file}",
   "weights_license": "CC-BY-NC-SA-4.0",
   "models": {
     "girnet": {
       "file": "girnet.pt",
-      "sha256": "6fe3d76d39ceb8c4ce36efe48ed6c4609918965aa7fb9f38f4c1ff7465527319",
-      "bytes": 62707931,
+      "sha256": "9ee2c3b096977e03da120b0a6d18b4b10220c7cf6c6514e4707973dedfc6329f",
+      "bytes": 62707803,
       "architecture": "girnet",
       "sample_rate": 44100,
       "channels": 4,
@@ -16,38 +16,38 @@
         "bass",
         "other"
       ],
-      "description": "GIRNet V4, 4 close mics, convolutive (SPL) model",
-      "training": "MUSDB18-HQ stems rendered with simulated room impulse responses (paper_spl/convolutive)",
+      "description": "GIRNet, 4 close mics (vocals, drums, bass, other), convolutive model",
+      "training": "MUSDB18-HQ stems rendered through simulated room impulse responses",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "girnet-2ch": {
       "file": "girnet-2ch.pt",
-      "sha256": "6b2a7b15290364c26c365930703f80dcb0bf9571269e0100e9ca6145a8ac7344",
-      "bytes": 62714843,
+      "sha256": "ed7652ab03ca9709878cabbd88d4fd3abebab1a27128254f75d9ca4a0e1f10c3",
+      "bytes": 62714651,
       "architecture": "girnet",
       "sample_rate": 44100,
       "channels": 2,
       "stems": null,
-      "description": "GIRNet V4, any 2 close mics",
-      "training": "All ordered 2-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)",
+      "description": "GIRNet, any 2 close mics",
+      "training": "All 2-stem subsets of MUSDB18-HQ (vocals, drums, bass, other)",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "girnet-3ch": {
       "file": "girnet-3ch.pt",
-      "sha256": "15c20c2a5fdc70f0b649add2c34819ed2b51031f39836103492107c67c2c4977",
-      "bytes": 62714843,
+      "sha256": "ae17802e24b9cd3d0ca294b765e84e55fc47378f5ff03a7c6a084e15fa234de6",
+      "bytes": 62714651,
       "architecture": "girnet",
       "sample_rate": 44100,
       "channels": 3,
       "stems": null,
-      "description": "GIRNet V4, any 3 close mics",
-      "training": "All ordered 3-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)",
+      "description": "GIRNet, any 3 close mics",
+      "training": "All 3-stem subsets of MUSDB18-HQ (vocals, drums, bass, other)",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "ldwt": {
       "file": "ldwt.pt",
-      "sha256": "66cf66e431ed7c0dc967bc0310efd80b344b5aeaa714d5dcf23dce1d48fd81d2",
-      "bytes": 125542561,
+      "sha256": "174352fb8f41ae7f6a5019ad43b5b6a748ecf226b03e6331cd2b774adfc7a488",
+      "bytes": 125542369,
       "architecture": "ldwt",
       "sample_rate": 22050,
       "channels": 3,
@@ -57,13 +57,13 @@
         "drums"
       ],
       "description": "Learnable PR-DWT + U-Net, 3 close mics (vocals, bass, drums)",
-      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain), Table-2 'PRE' model L2_F11",
+      "training": "MUSDB18 stems with simulated bleed",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     },
     "cae": {
       "file": "cae.pt",
-      "sha256": "d6fca9efbd08013e471e6ad86e5e6d941de9b5475a8cf42d40dd086ae7c6f58e",
-      "bytes": 3290449,
+      "sha256": "78834b25a9d320e61c10f3e56caf1ae778be67e8887fdc031b6dfb9beb71a7fd",
+      "bytes": 3290257,
       "architecture": "cae",
       "sample_rate": 22050,
       "channels": 1,
@@ -73,7 +73,7 @@
         "drums"
       ],
       "description": "Plain CAE magnitude mask, one model per stem",
-      "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain)",
+      "training": "MUSDB18 stems with simulated bleed",
       "domain": "music (close-mic multitrack, pop/rock stems)"
     }
   }

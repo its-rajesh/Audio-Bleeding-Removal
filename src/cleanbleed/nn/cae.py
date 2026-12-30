@@ -1,6 +1,6 @@
 """Plain convolutional autoencoder (CAE) magnitude-mask baseline, one model per stem.
 
-Same architecture as Baselines/CAE/train_cae_plain_pytorch.py: log1p magnitude
+Architecture of the released CAE weights: log1p magnitude
 STFT in, sigmoid mask out (n_fft 2048, hop 512, 22.05 kHz in the released weights).
 """
 from dataclasses import asdict, dataclass

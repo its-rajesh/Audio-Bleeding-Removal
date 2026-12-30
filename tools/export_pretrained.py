@@ -1,12 +1,13 @@
-"""Build the released CleanBleed checkpoints from the research training runs.
+"""Build the released CleanBleed checkpoints from training checkpoints.
 
 Maintainer tool (not installed). Needs torch, and tensorflow for LDWT.
+Checkpoint locations come from a JSON config (see export_config.example.json).
 Writes <out>/<name>.pt (weights_only-loadable: {"meta": {...}, "state_dict": {...}})
 and <out>/manifest.json with SHA-256 hashes, then checks each export:
   * GIRNet / CAE: exported state dict reproduces the training checkpoint output;
   * LDWT: PyTorch port reproduces the original Keras model output.
 
-    CUDA_VISIBLE_DEVICES="" python tools/export_pretrained.py --research-root ~/Desktop/Research --out release
+    python tools/export_pretrained.py --config my_export_config.json --out release
 """
 import argparse
 import hashlib
@@ -22,8 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from cleanbleed.nn import (GIRNetSeparator, GIRNetConfig, LDWTSeparator, LDWTConfig,  # noqa: E402
                            CAESeparator, CAEConfig)
 
-LICENSE_NOTE = ("Weights trained on MUSDB18(-HQ)-derived bleed mixtures; MUSDB18 is licensed for "
-                "non-commercial research use. Model code MIT.")
+LICENSE_NOTE = "Weights: CC BY-NC-SA 4.0 (trained on MUSDB18-derived data). Code: MIT."
 
 
 def sha256(path):
@@ -44,16 +44,15 @@ def save(out, name, meta, state):
     return path
 
 
-def export_girnet(root, out, name, run, description, stems, training):
-    ck = torch.load(root / "GIRNET/V4/runs" / run / "best.pt", map_location="cpu", weights_only=False)
+def export_girnet(out, name, checkpoint, description, stems, training):
+    ck = torch.load(checkpoint, map_location="cpu", weights_only=False)
     cfg = GIRNetConfig(**ck["model_config"])
     model = GIRNetSeparator(cfg).eval()
     model.load_state_dict(ck["model"], strict=True)
     meta = {"name": name, "architecture": "girnet", "config": ck["model_config"],
             "sample_rate": 44100, "segment_samples": 220500, "peak": 0.98,
             "channels": cfg.channels, "stems": stems, "description": description,
-            "training": training, "epoch": int(ck["epoch"]), "best_val_loss": float(ck["best_val_loss"]),
-            "source_run": f"GIRNET/V4/runs/{run}/best.pt", "license": LICENSE_NOTE}
+            "training": training, "license": LICENSE_NOTE}
     path = save(out, name, meta, model.state_dict())
     # check
     re = GIRNetSeparator(GIRNetConfig(**meta["config"])).eval()
@@ -64,14 +63,15 @@ def export_girnet(root, out, name, run, description, stems, training):
     return path, err
 
 
-def export_cae(root, out, name, run_dir, stems, description, training):
-    cfg_json = json.loads((root / run_dir / "config.json").read_text())
+def export_cae(out, name, run_dir, stems, description, training):
+    run_dir = Path(run_dir)
+    cfg_json = json.loads((run_dir / "config.json").read_text())
     stft = cfg_json["stft"]
     cfg = CAEConfig(base_ch=cfg_json["args"]["base_ch"], sample_rate=stft["sr"],
                     n_fft=stft["n_fft"], hop=stft["hop"])
     states, errs = {}, []
     for stem in stems:
-        ck = torch.load(root / run_dir / stem / "best.pt", map_location="cpu", weights_only=False)
+        ck = torch.load(run_dir / stem / "best.pt", map_location="cpu", weights_only=False)
         m = CAESeparator(cfg).eval()
         m.net.load_state_dict(ck["model_state_dict"], strict=True)
         states[stem] = m.state_dict()
@@ -79,26 +79,25 @@ def export_cae(root, out, name, run_dir, stems, description, training):
     meta = {"name": name, "architecture": "cae", "config": {"base_ch": cfg.base_ch, "sample_rate": cfg.sample_rate,
             "n_fft": cfg.n_fft, "hop": cfg.hop}, "sample_rate": cfg.sample_rate, "segment_samples": 32768, "peak": None,
             "channels": 1, "stems": stems, "description": description, "training": training,
-            "phase": "mixture", "source_run": f"{run_dir}/<stem>/best.pt", "license": LICENSE_NOTE}
+            "phase": "mixture", "license": LICENSE_NOTE}
     path = save(out, name, meta, state)
     return path, 0.0
 
 
-def export_ldwt(root, out, name):
+def export_ldwt(out, name, code_dir, checkpoint, train_config, test_data=None):
+    """code_dir: LDWT research code (iprdwt.py, test_iprdwt_rerecorded_updated.py)."""
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
-    dw = root / "DWT_IR"
-    sys.path.insert(0, str(dw))
+    sys.path.insert(0, str(code_dir))
     import tensorflow as tf
     import test_iprdwt_rerecorded_updated as T
     from iprdwt import PRDWT1D, PRIDWT1D, MatchTimeLen, SplitChannels, UpsampleTo
-    run = "runs_pr_ablation/L2_F11/20260226_183007"
-    tcfg = json.loads((dw / run / "train_config.json").read_text())
+    tcfg = json.loads(Path(train_config).read_text())
     custom = {"MatchTimeLen": MatchTimeLen, "SplitChannels": SplitChannels, "UpsampleTo": UpsampleTo,
               "PRDWT1D": PRDWT1D, "PRIDWT1D": PRIDWT1D}
     ct = 32768
     builder = lambda: T.build_base_model(T=ct, C=3, levels=2, filt_len=11, pr_shifts=12, pr_lambda=0.1,  # noqa: E731
                                          pr_dc_lambda=1.0, pr_nyq_lambda=1.0, unet_depth=4, base_filters=64)
-    km = T.load_base_model_from_any(str(dw / run / "best.keras"), custom, builder, C=3, T=ct, levels=2)
+    km = T.load_base_model_from_any(str(checkpoint), custom, builder, C=3, T=ct, levels=2)
     cfg = LDWTConfig(channels=3, levels=tcfg["levels"], filter_length=tcfg["filter_length"],
                      pr_shifts=tcfg["pr_shifts"], pr_lambda=tcfg["pr_lambda_B"],
                      pr_dc_lambda=tcfg["pr_dc_lambda"], pr_nyq_lambda=tcfg["pr_nyq_lambda"])
@@ -120,14 +119,12 @@ def export_ldwt(root, out, name):
     meta = {"name": name, "architecture": "ldwt", "config": model.export_config(), "sample_rate": 22050,
             "segment_samples": ct, "peak": None, "channels": 3, "stems": ["vocals", "bass", "drums"],
             "description": "Learnable PR-DWT + U-Net, 3 close mics (vocals, bass, drums)",
-            "training": "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain), Table-2 'PRE' model L2_F11",
-            "source_run": f"DWT_IR/{run}/best.keras", "license": LICENSE_NOTE}
+            "training": "MUSDB18 stems with simulated bleed", "license": LICENSE_NOTE}
     path = save(out, name, meta, model.state_dict())
     rng = np.random.default_rng(0)
     xs = [rng.normal(0, .1, (1, 3, ct)).astype(np.float32)]
-    xtest = dw / "Xtest.npy"
-    if xtest.exists():
-        real = np.load(xtest, mmap_mode="r")[0, :, 22050:22050 + ct]
+    if test_data:
+        real = np.load(test_data, mmap_mode="r")[0, :, 22050:22050 + ct]
         xs.append((real * 0.98 / max(np.abs(real).max(), 1e-8))[None].astype(np.float32))
     err = 0.0
     for x in xs:
@@ -140,26 +137,24 @@ def export_ldwt(root, out, name):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--research-root", type=Path, default=Path.home() / "Desktop/Research")
+    p.add_argument("--config", type=Path, required=True, help="JSON with checkpoint paths")
     p.add_argument("--out", type=Path, default=Path("release"))
     p.add_argument("--only", nargs="*")
     a = p.parse_args()
+    cfg = json.loads(a.config.read_text())
     a.out.mkdir(parents=True, exist_ok=True)
     jobs = {
-        "girnet": lambda: export_girnet(a.research_root, a.out, "girnet", "convolutive/girnet_bf16",
-                                        "GIRNet V4, 4 close mics, convolutive (SPL) model",
+        "girnet": lambda: export_girnet(a.out, "girnet", cfg["girnet"],
+                                        "GIRNet, 4 close mics (vocals, drums, bass, other), convolutive model",
                                         ["vocals", "drums", "bass", "other"],
-                                        "MUSDB18-HQ stems rendered with simulated room impulse responses (paper_spl/convolutive)"),
-        "girnet-2ch": lambda: export_girnet(a.research_root, a.out, "girnet-2ch", "channel_count/c2",
-                                            "GIRNet V4, any 2 close mics", None,
-                                            "All ordered 2-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"),
-        "girnet-3ch": lambda: export_girnet(a.research_root, a.out, "girnet-3ch", "channel_count/c3",
-                                            "GIRNet V4, any 3 close mics", None,
-                                            "All ordered 3-stem subsets of MUSDB18-HQ (vocals/drums/bass/other)"),
-        "ldwt": lambda: export_ldwt(a.research_root, a.out, "ldwt"),
-        "cae": lambda: export_cae(a.research_root, a.out, "cae", "Baselines/CAE/runs_cae_plain_pt",
-                                  ["vocals", "bass", "drums"], "Plain CAE magnitude mask, one model per stem",
-                                  "MUSDB18 simulated bleed (DWT_IR Xtrain/Ytrain)"),
+                                        "MUSDB18-HQ stems rendered through simulated room impulse responses"),
+        "girnet-2ch": lambda: export_girnet(a.out, "girnet-2ch", cfg["girnet-2ch"], "GIRNet, any 2 close mics", None,
+                                            "All 2-stem subsets of MUSDB18-HQ (vocals, drums, bass, other)"),
+        "girnet-3ch": lambda: export_girnet(a.out, "girnet-3ch", cfg["girnet-3ch"], "GIRNet, any 3 close mics", None,
+                                            "All 3-stem subsets of MUSDB18-HQ (vocals, drums, bass, other)"),
+        "ldwt": lambda: export_ldwt(a.out, "ldwt", **cfg["ldwt"]),
+        "cae": lambda: export_cae(a.out, "cae", cfg["cae"], ["vocals", "bass", "drums"],
+                                  "Plain CAE magnitude mask, one model per stem", "MUSDB18 stems with simulated bleed"),
     }
     manifest_path = a.out / "manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}

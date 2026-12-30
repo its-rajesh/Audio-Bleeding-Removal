@@ -18,14 +18,17 @@ Input scaling follows training: GIRNet was trained on mixtures normalised to a
 joint peak of 0.98; LDWT and CAE were trained on unnormalised simulated mixtures
 (peaks about 0.2–0.65). Change it with `model.input_peak = 0.5` (or `None`).
 
-## Provenance and verification
+## Verification
 
-| Name | Source run | Check |
-|---|---|---|
-| `girnet` | `GIRNET/V4/runs/convolutive/girnet_bf16/best.pt` | Same output as the checkpoint; library pipeline reproduces the per-stem SI-SDR of the SPL convolutive test evaluation (rows 15 and 3005 identical to 0.01 dB; row 1510 within 0.25 dB, input peak 0.94 rescaled to 0.98) |
-| `girnet-2ch`, `girnet-3ch` | `GIRNET/V4/runs/channel_count/c2`, `c3` | Same output as the checkpoints |
-| `ldwt` | `DWT_IR/runs_pr_ablation/L2_F11/20260226_183007/best.keras` | PyTorch port vs. original Keras model: max relative error 2.8e-6 (random input and a MUSDB test excerpt) |
-| `cae` | `Baselines/CAE/runs_cae_plain_pt/<stem>/best.pt` | Library output equals the saved original mixture-phase predictions (`Ypred_cae_mixphase.npy`) on 4 test rows × 3 stems |
+Each released file was converted from the original training checkpoint and
+checked against it (`tools/export_pretrained.py`):
+
+| Name | Check |
+|---|---|
+| `girnet` | Same output as the training checkpoint; the library pipeline reproduces the per-stem SI-SDR of the original convolutive test evaluation (two examples identical to 0.01 dB; one within 0.25 dB, where an input peak of 0.94 is rescaled to the training peak 0.98) |
+| `girnet-2ch`, `girnet-3ch` | Same output as the training checkpoints |
+| `ldwt` | PyTorch port vs. original Keras model: max relative error 2.8e-6 (random input and a MUSDB test excerpt) |
+| `cae` | Library output equals the original mixture-phase predictions on 4 test excerpts × 3 stems |
 
 The LDWT filter bank is reproduced exactly as implemented in the original code:
 with TensorFlow "SAME" padding and odd filter lengths, synthesis is offset by one

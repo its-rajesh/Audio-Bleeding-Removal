@@ -1,0 +1,12 @@
+{
+  "girnet": "/path/to/girnet_convolutive/best.pt",
+  "girnet-2ch": "/path/to/girnet_c2/best.pt",
+  "girnet-3ch": "/path/to/girnet_c3/best.pt",
+  "ldwt": {
+    "code_dir": "/path/to/LearnableDWT_FrontEnds",
+    "checkpoint": "/path/to/ldwt/best.keras",
+    "train_config": "/path/to/ldwt/train_config.json",
+    "test_data": "/path/to/Xtest.npy"
+  },
+  "cae": "/path/to/cae_runs"
+}

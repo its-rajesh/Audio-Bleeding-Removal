@@ -35,7 +35,7 @@ class ModelInfo:
 _MODELS = {
     "kamir": ModelInfo("kamir", "built-in", "Training-free KAMIR-style spectral backfitting; returns its leakage matrix", "multi",
                        domain="music (close-mic multitrack, any instruments)"),
-    "girnet": ModelInfo("girnet", "pretrained", "GIRNet V4 (SPL); returns predicted bleed graph", "multi", 4, MUSIC,
+    "girnet": ModelInfo("girnet", "pretrained", "GIRNet convolutive model; returns predicted bleed graph", "multi", 4, MUSIC,
                         ("vocals", "drums", "bass", "other"), 44100),
     "girnet-2ch": ModelInfo("girnet-2ch", "pretrained", "GIRNet V4 channel-count model; bleed graph", "multi", 2, MUSIC, None, 44100),
     "girnet-3ch": ModelInfo("girnet-3ch", "pretrained", "GIRNet V4 channel-count model; bleed graph", "multi", 3, MUSIC, None, 44100),

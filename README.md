@@ -13,9 +13,8 @@ outputs keep the order, rate, length and scale of the input tracks.
 > close-microphone multitrack recordings simulated from MUSDB18 pop/rock stems,
 > with a **fixed number of microphones** and, for `girnet` and `ldwt`, a **fixed
 > microphone order** (see [Which model for my recording?](#which-model-for-my-recording)).
-> They are not speech, orchestral or live-PA models; in our tests on orchestral
-> spot-microphone recordings they did not generalise. Fine-tune them on your own
-> material, or use the training-free methods (KAMIR, post-filter, DSP baselines),
+> They are not speech, orchestral or live-PA models, and performance outside
+> their training domain is not guaranteed. Fine-tune them on your own material, or use the training-free methods (KAMIR, post-filter, DSP baselines),
 > which make no assumption about instruments.
 
 ```mermaid
@@ -97,16 +96,16 @@ silently guessing. `cleanbleed models` prints the same information.
 
 | Name | Mics (order) | Rate | Trained on | Size |
 |---|---|---|---|---|
-| `girnet` | vocals, drums, bass, other | 44.1 kHz | MUSDB18-HQ through simulated rooms (convolutive; SPL model) | 63 MB |
+| `girnet` | vocals, drums, bass, other | 44.1 kHz | MUSDB18-HQ through simulated rooms (convolutive) | 63 MB |
 | `girnet-2ch` | any 2 | 44.1 kHz | all 2-stem subsets of MUSDB18-HQ | 63 MB |
 | `girnet-3ch` | any 3 | 44.1 kHz | all 3-stem subsets of MUSDB18-HQ | 63 MB |
-| `ldwt` | vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed (Table-2 "PRE" model) | 126 MB |
+| `ldwt` | vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed | 126 MB |
 | `cae` | one or more of vocals, bass, drums | 22.05 kHz | MUSDB18 simulated bleed, one network per stem | 3 MB |
 
 `cb.list_pretrained()` returns the same information. The weights are licensed
 CC BY-NC-SA 4.0 (non-commercial; see [License](#license)). The released files were
 converted from the research checkpoints and checked against them: GIRNet
-reproduces the published per-stem SI-SDR of the SPL test set, CAE reproduces the
+reproduces the per-stem SI-SDR of its original convolutive test evaluation, CAE reproduces the
 original predictions sample-exactly, and the PyTorch port of LDWT matches the
 original Keras model to 3e-6 relative error. Details: [docs/models.md](docs/models.md).
 
@@ -133,7 +132,7 @@ y = cb.debleed(x, sr, model="ldwt",
 y = cb.postprocess_audio(x, my_estimate, method="cleanbleed", sample_rate=sr)  # any separator's output
 ```
 
-Its effect depends on the source and bleed level: on GIRNet SPL test examples it
+Its effect depends on the source and bleed level: on GIRNet convolutive test examples it
 changed per-stem SI-SDR by −4.9 to +4.7 dB (largest gains on vocals; losses on
 bass/drums at 0 to −5 dB bleed). Compare with `postprocess="none"` on your
 material. It assumes estimates are time-aligned with the microphones; LDWT was
@@ -330,7 +329,7 @@ for the published version.
 
 | Component | Paper | Status | Code |
 |---|---|---|---|
-| `girnet`, `girnet-2ch`, `girnet-3ch`, GIRNet bleed graph A | R. Rameshbabu, S. Reddy, P. Rajan and R. M. Corey, "GIRNet: Directed-Graph Learning for Interpretable Microphone Bleed Reduction," submitted to *IEEE Signal Processing Letters* | under review | [GIRNet](https://github.com/its-rajesh/GIRNet) |
+| `girnet`, `girnet-2ch`, `girnet-3ch`, GIRNet bleed graph A | R. Rameshbabu, S. Reddy, P. Rajan and R. M. Corey, "GIRNet: Directed-Graph Learning for Interpretable Microphone Bleed Reduction" | under review | [GIRNet](https://github.com/its-rajesh/GIRNet) |
 | `ldwt`, SIR(B) / direct bleed analysis | R. Rameshbabu, R. Fernando and R. M. Corey, "End-to-End Learnable Discrete Wavelet Transform Frontends for Multitrack Music Bleed Reduction" | under review | [LearnableDWT_FrontEnds](https://github.com/its-rajesh/LearnableDWT_FrontEnds) |
 | `cganir`, `cganir_solo` | R. Rajesh, R. Fernando, P. Rajan and R. M. Corey, "Bleed No More: Generative Interference Reduction for Musical Recordings," *Proc. IEEE ICASSP*, 2026 | published | [cGAN-IR](https://github.com/its-rajesh/cGAN-IR) |
 | `cae` (CAE interference reduction) | R. Rajesh and P. Rajan, "Neural Networks for Interference Reduction in Multi-Track Recordings," *Proc. IEEE WASPAA*, New Paltz, NY, 2023, pp. 1–5, [doi:10.1109/WASPAA58266.2023.10248133](https://doi.org/10.1109/WASPAA58266.2023.10248133) | published | [IRMR](https://github.com/its-rajesh/IRMR) |
@@ -342,7 +341,7 @@ for the published version.
 @misc{rameshbabu_girnet,
   author = {Rameshbabu, Rajesh and Reddy, Santhosh and Rajan, Padmanabhan and Corey, Ryan M.},
   title  = {{GIRNet}: Directed-Graph Learning for Interpretable Microphone Bleed Reduction},
-  note   = {Submitted to IEEE Signal Processing Letters, under review}
+  note   = {Under review}
 }
 @misc{rameshbabu_ldwt,
   author = {Rameshbabu, Rajesh and Fernando, Rashen and Corey, Ryan M.},

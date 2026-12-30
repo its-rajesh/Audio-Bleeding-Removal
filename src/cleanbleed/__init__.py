@@ -16,7 +16,7 @@ from .hub import list_pretrained, download
 from .data import simulate_bleed, load_pairs
 from .postfilter import cleanbleed_postfilter
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 
 def from_pretrained(name_or_path="girnet", **options):
