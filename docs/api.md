@@ -13,7 +13,13 @@ libraries without copying through temporary audio files.
 |---|---|---|
 | `load(paths)` | `(audio, sr)` | Read one mono or multichannel WAV or an ordered list of same-rate mono WAV files. |
 | `save(path, audio, sr)` | None | Write floating-point multichannel WAV. |
-| `debleed(audio, sr, model=..., model_options=..., postprocess=..., postprocess_options=...)` | NumPy array | Remove bleed with the selected model. |
+| `from_pretrained(name_or_path, stems=None, device=None)` | PretrainedModel | Load `girnet`, `girnet-2ch`, `girnet-3ch`, `ldwt`, `cae` or a saved `.pt`. |
+| `list_pretrained()` / `download(name)` | infos / path | Released weights and local cache. |
+| `finetune(model, mixtures, targets, sr, **options)` | PretrainedModel | Fine-tune (same as `model.finetune`). |
+| `simulate_bleed(clean, sr, level_db=..., max_delay_ms=..., matrix=..., rirs=...)` | `(mixture, A)` | Make training pairs from clean multitracks. |
+| `load_pairs(root, mixture=..., target=...)` | `(mixtures, targets, sr)` | Read paired take folders. |
+| `cleanbleed_postfilter(mixture, estimate, sr, preset=...)` | NumPy array | The CleanBleed post-filter alone (>= 2 tracks). |
+| `debleed(audio, sr, model=..., model_options=..., postprocess="auto", postprocess_options=...)` | NumPy array | Remove bleed with the selected model (post-filter on by default). |
 | `clean(audio, sample_rate, ...)` | `Result` | Same processing with raw model estimate and metadata. |
 | `postprocess_audio(mixture, estimate, method=..., **options)` | NumPy array | Apply only a postprocessor. |
 | `list_models(channels=None, input_mode=None)` | Tuple of ModelInfo | List available adapter names, status, input mode and descriptions. |
@@ -44,9 +50,20 @@ for filename in ("take1.wav", "take2.wav"):
   estimate; `Result.sample_rate`, `Result.model`, `Result.postprocess`:
   processing metadata; `Result.save(path)`: write WAV.
 
-GIRNet, LDWT, CAE and cGANIR adapters require compatible trained artifacts. See
-the [model catalog](../README.md#model-catalog); no model automatically uses
-random weights or an unrelated model.
+## PretrainedModel
+
+| Member | Purpose |
+|---|---|
+| `model(audio, sr, postprocess="auto")` / `.debleed` | Cleaned waveform. |
+| `.process(audio, sr, ...)` | `Result` with raw estimate and GIRNet graph. |
+| `.predict(audio, sr, return_graph=False)` | Network output only. |
+| `.finetune(mixtures, targets, sr, epochs, steps_per_epoch, batch_size, lr, segment_seconds, freeze, val_mixtures, val_targets, bleed_matrices, save_best, device, amp)` | Fine-tune in place; returns per-epoch history. |
+| `.save_pretrained(path)` | Write weights + metadata. |
+| `.to(device)`, `.net`, `.meta`, `.sample_rate`, `.channels`, `.stems`, `.input_peak` | Device, torch module, metadata. |
+
+See the [model card](models.md). cGANIR and the legacy Keras adapters require
+compatible local checkpoints ([legacy adapters](legacy_adapters.md)); no model
+silently uses random weights.
 
 ## Evaluation module
 
