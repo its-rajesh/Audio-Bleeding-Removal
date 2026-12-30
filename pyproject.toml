@@ -4,16 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanbleed"
-version = "0.3.0"
-description = "Single-microphone and ordered multitrack microphone bleed reduction and evaluation"
+version = "0.4.0"
+description = "Microphone bleed reduction: pretrained GIRNet/LDWT/CAE models, CleanBleed post-filter, fine-tuning and evaluation"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
 
 [project.optional-dependencies]
+torch = ["torch>=2.3"]
 girnet = ["torch>=2.3"]
-ldwt = ["tensorflow>=2.15"]
+ldwt = ["torch>=2.3"]
+cae = ["torch>=2.3"]
+ldwt-keras = ["tensorflow>=2.15"]
 cganir = ["tensorflow>=2.15"]
 audio = ["soundfile>=0.12"]
 solo = ["tensorflow>=2.15", "librosa>=0.10"]
@@ -26,3 +29,6 @@ Repository = "https://github.com/its-rajesh/Audio-Bleeding-Removal"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+cleanbleed = ["pretrained.json"]

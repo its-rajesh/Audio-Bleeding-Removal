@@ -37,6 +37,19 @@ class CleanBleedTests(unittest.TestCase):
         self.assertEqual(y.audio.shape, self.mixture.shape)
         self.assertTrue(np.isfinite(y.audio).all())
 
+    def test_default_postfilter(self):
+        identity = lambda x, sr: x.copy()
+        auto = clean(self.mixture, 16000, model=identity)
+        self.assertEqual(auto.postprocess, "cleanbleed")
+        np.testing.assert_array_equal(auto.raw_estimate, self.mixture)
+        self.assertFalse(np.allclose(auto.audio, self.mixture))
+        off = clean(self.mixture, 16000, model=identity, postprocess="none")
+        np.testing.assert_array_equal(off.audio, self.mixture)
+        mono = clean(self.mixture[:1], 16000, model=identity)
+        self.assertEqual(mono.postprocess, "none")
+        with self.assertRaises(ValueError):
+            postprocess_audio(self.mixture[:1], self.mixture[:1], method="cleanbleed", sample_rate=16000)
+
     def test_postprocessing_and_custom_model(self):
         result = clean(self.mixture, 16000, model=lambda x,sr: self.ref,
                        postprocess="residual", postprocess_options={"strength": 0, "n_fft": 128})
@@ -110,7 +123,7 @@ class CleanBleedTests(unittest.TestCase):
 
     def test_reusable_separator_loads_once(self):
         with patch("cleanbleed.pipeline.load_model", return_value=lambda x, sr: .5*x) as loader:
-            separator = Separator("test", model_options={"checkpoint": "test.pt"})
+            separator = Separator("test", model_options={"checkpoint": "test.pt"}, postprocess="none")
             a = separator(self.mixture, 16000)
             b = separator.process(self.ref, 16000)
             np.testing.assert_array_equal(a, .5*self.mixture)
@@ -122,13 +135,13 @@ class CleanBleedTests(unittest.TestCase):
     def test_model_modes(self):
         solo = {m.name for m in list_models(channels=1)}
         multi = {m.name for m in list_models(channels=3)}
-        self.assertEqual(solo, {"cae", "cganir_solo", "spectral_subtraction"})
-        self.assertIn("girnet", multi)
-        self.assertNotIn("cae", multi)
+        self.assertEqual(solo, {"cae", "cae-keras", "cganir_solo", "spectral_subtraction"})
+        self.assertIn("girnet-3ch", multi)
+        self.assertIn("ldwt", multi)
+        self.assertIn("cae", multi)  # one CAE per stem, stems=[...]
+        self.assertNotIn("girnet", multi)  # 4-mic model
         with self.assertRaises(ValueError):
-            clean(self.mixture, 16000, model="cae", model_options={"predictor": lambda x,sr:x})
-        with self.assertRaises(ValueError):
-            load_model("cae")
+            clean(self.mixture, 16000, model="cae-keras", model_options={"predictor": lambda x,sr:x})
 
     def test_mono_metrics_and_io(self):
         target = self.ref[0]
@@ -151,7 +164,8 @@ class CleanBleedTests(unittest.TestCase):
     def test_dsp_baselines(self):
         M = np.eye(3)+.2*np.roll(np.eye(3),1,axis=0)
         mixed = M@self.ref
-        recovered = debleed(mixed,16000,model="linear_unmix",model_options={"mixing_matrix":M})
+        recovered = debleed(mixed,16000,model="linear_unmix",model_options={"mixing_matrix":M},
+                            postprocess="none")
         np.testing.assert_allclose(recovered,self.ref,atol=1e-7)
         y=debleed(self.mixture,16000,model="ratio_mask",model_options={"n_fft":128})
         self.assertEqual(y.shape,self.mixture.shape)
@@ -182,9 +196,10 @@ class CleanBleedTests(unittest.TestCase):
     def test_missing_weights_and_invalid_input(self):
         self.assertIn("cganir", [m.name for m in list_models()])
         with self.assertRaises(ValueError):
-            load_model("girnet")
-        with self.assertRaises(ValueError):
             load_model("cganir")
+        from cleanbleed.hub import download
+        with self.assertRaises(ValueError):
+            download("no-such-model")
         with self.assertRaises(ValueError):
             clean(np.ones((1, 100)), 16000)
         with self.assertRaises(ValueError):
