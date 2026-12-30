@@ -1,6 +1,7 @@
 {
   "release": "v0.4.0",
   "url": "https://github.com/its-rajesh/Audio-Bleeding-Removal/releases/download/{release}/{file}",
+  "weights_license": "CC-BY-NC-SA-4.0",
   "models": {
     "girnet": {
       "file": "girnet.pt",

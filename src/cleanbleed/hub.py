@@ -40,8 +40,11 @@ class PretrainedInfo:
         return _REGISTRY["url"].format(release=_REGISTRY["release"], file=self.file)
 
 
+WEIGHTS_LICENSE = _REGISTRY["weights_license"]
+
+
 def list_pretrained() -> tuple[PretrainedInfo, ...]:
-    """All released checkpoints."""
+    """All released checkpoints (weights licence: ``WEIGHTS_LICENSE``, CC BY-NC-SA 4.0)."""
     return tuple(_info(name) for name in _REGISTRY["models"])
 
 
@@ -86,7 +89,9 @@ def download(name: str, *, force: bool = False, progress: bool = True) -> Path:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".download-", suffix=".pt")
     try:
         if progress:
-            print(f"Downloading {info.name} ({info.bytes/1e6:.0f} MB) from {info.url}", file=sys.stderr)
+            print(f"Downloading {info.name} ({info.bytes/1e6:.0f} MB) from {info.url}\n"
+                  f"Weights licence: {WEIGHTS_LICENSE} (non-commercial; trained on MUSDB18-derived data)",
+                  file=sys.stderr)
         with urllib.request.urlopen(info.url) as r, os.fdopen(fd, "wb") as f:
             shutil.copyfileobj(r, f, length=1 << 20)
         if _sha256(Path(tmp)) != info.sha256:
