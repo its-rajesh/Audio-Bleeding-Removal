@@ -1,4 +1,4 @@
-![CleanBleed — audio bleed removal](docs/assets/cleanbleed-cover.webp)
+![CleanBleed: microphone bleed reduction for multitrack music](https://raw.githubusercontent.com/its-rajesh/Audio-Bleeding-Removal/main/docs/assets/cleanbleed-cover.webp)
 
 # CleanBleed
 
@@ -107,7 +107,7 @@ CC BY-NC-SA 4.0 (non-commercial; see [License](#license)). The released files we
 converted from the research checkpoints and checked against them: GIRNet
 reproduces the per-stem SI-SDR of its original convolutive test evaluation, CAE reproduces the
 original predictions sample-exactly, and the PyTorch port of LDWT matches the
-original Keras model to 3e-6 relative error. Details: [docs/models.md](docs/models.md).
+original Keras model to 3e-6 relative error. Details: [docs/models.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/models.md).
 
 CAE is a single-microphone model; choose stems in microphone order:
 
@@ -179,7 +179,7 @@ cleanbleed remove take.wav --model my-girnet.pt -o cleaned.wav
 | `ratio_mask` | Multiple | Built-in; heuristic gain based on cross-track power |
 | `linear_unmix` | Multiple | Built-in; supplied instantaneous mixing matrix |
 | `cganir`, `cganir_solo` | Multiple / one | Local Keras checkpoint (`[cganir]`/`[solo]` extras) |
-| `ldwt-keras`, `cae-keras` | Multiple / one | Legacy Keras checkpoints, see [docs/legacy_adapters.md](docs/legacy_adapters.md) |
+| `ldwt-keras`, `cae-keras` | Multiple / one | Legacy Keras checkpoints, see [docs/legacy_adapters.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/legacy_adapters.md) |
 | Custom | Declared by developer | `register_model` or a callable |
 
 ### Training-free baselines
@@ -204,7 +204,7 @@ it is suitable for approximately stationary interference, not arbitrary musical 
 The ratio mask is a simple Wiener-inspired proxy, not a full multichannel Wiener
 filter; it may suppress valid target energy when microphone gains or source levels differ.
 Linear unmixing solves a known instantaneous model, not blind or reverberant separation.
-See [baseline notes](docs/baselines.md) for assumptions and literature.
+See [baseline notes](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/baselines.md) for assumptions and literature.
 
 ## Evaluation and bleed matrices
 
@@ -259,7 +259,7 @@ cleanbleed evaluate --reference target.wav --estimate cleaned.wav --mixture mixt
 
 To add a new pretrained network to the package (architecture in `src/cleanbleed/nn/`,
 export and check in `tools/export_pretrained.py`, registry entry, release asset),
-follow [docs/adding_models.md](docs/adding_models.md). For your own use without
+follow [docs/adding_models.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/docs/adding_models.md). For your own use without
 releasing weights, register a factory:
 
 A new model should return a finite waveform array of the same shape and order as the input, with no implicit sample-rate or channel-order changes.
@@ -314,8 +314,8 @@ of the library.
 
 ## License
 
-- **Code:** MIT ([LICENSE](LICENSE)).
-- **Pretrained weights:** CC BY-NC-SA 4.0 ([LICENSE-WEIGHTS.md](LICENSE-WEIGHTS.md)). They
+- **Code:** MIT ([LICENSE](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/LICENSE)).
+- **Pretrained weights:** CC BY-NC-SA 4.0 ([LICENSE-WEIGHTS.md](https://github.com/its-rajesh/Audio-Bleeding-Removal/blob/main/LICENSE-WEIGHTS.md)). They
   were trained on MUSDB18-derived data, which is licensed for non-commercial research,
   so the weights carry matching non-commercial, share-alike terms. Fine-tuned weights
   derived from them are covered by the same terms. For commercial use, retrain on data

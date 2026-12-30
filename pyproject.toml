@@ -27,6 +27,8 @@ cleanbleed = "cleanbleed.cli:main"
 
 [project.urls]
 Repository = "https://github.com/its-rajesh/Audio-Bleeding-Removal"
+Documentation = "https://github.com/its-rajesh/Audio-Bleeding-Removal/tree/main/docs"
+Issues = "https://github.com/its-rajesh/Audio-Bleeding-Removal/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
