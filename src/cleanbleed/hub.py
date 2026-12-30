@@ -34,6 +34,7 @@ class PretrainedInfo:
     file: str
     sha256: str
     bytes: int
+    domain: str = "music"
 
     @property
     def url(self) -> str:
@@ -56,7 +57,7 @@ def _info(name: str) -> PretrainedInfo:
                          f"{', '.join(_REGISTRY['models'])}") from None
     return PretrainedInfo(name, d["architecture"], d["sample_rate"], d["channels"],
                           None if d["stems"] is None else tuple(d["stems"]), d["description"],
-                          d["training"], d["file"], d["sha256"], d["bytes"])
+                          d["training"], d["file"], d["sha256"], d["bytes"], d.get("domain", "music"))
 
 
 def cache_dir() -> Path:

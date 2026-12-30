@@ -70,8 +70,13 @@ silently uses random weights.
 Use `cleanbleed.metrics` for independent metrics:
 
 ```python
-from cleanbleed.metrics import si_sdr, sdr, sir, sar, sir_sar, sir_b, evaluate
+from cleanbleed.metrics import si_sdr, sdr, sir, sar, sir_sar, sir_b, bss_eval, evaluate
 ```
+
+`bss_eval(reference, estimate, filter_length=512, window=None, hop=None)` returns
+BSS Eval SDR/SIR/SAR per track (mir_eval definitions, no permutation).
+`Result.bleed_A_kind` labels reference-free matrices: `girnet_learned_edge` or
+`kamir_energy_share` (see the README "Evaluation and bleed matrices").
 
 All require synchronized references. For mono with only the target reference, evaluate returns SI-SDR and SDR; with receiver-specific target and interference contributions it also returns SIR/SAR. SIR(B) requires multiple ordered reference tracks.
 

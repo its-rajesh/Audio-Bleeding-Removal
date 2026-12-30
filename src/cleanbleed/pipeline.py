@@ -13,6 +13,18 @@ from .models import load_model, check_model_input
 
 @dataclass
 class Result:
+    """Output of a model run.
+
+    bleed_A is a reference-free interference matrix (receiver i, source j) when
+    the model provides one; bleed_A_kind says which:
+      * "girnet_learned_edge": GIRNet's predicted graph, sigmoid edge strengths in
+        [0, 1], zero diagonal, unweighted mean over 5-s windows; a learned quantity,
+        not calibrated energy.
+      * "kamir_energy_share": KAMIR's fitted interference model, energy share of
+        source j in microphone i (rows sum to 1, diagonal = own source), the same
+        convention as the reference-based ``sir_b(...).B``. bleed_info holds
+        ``estimated_input_sir_db`` and ``leakage_per_frequency`` (C, C, F).
+    """
     audio: np.ndarray
     sample_rate: int
     model: str
@@ -21,6 +33,8 @@ class Result:
     bleed_A: np.ndarray | None = None
     bleed_A_windows: np.ndarray | None = None
     bleed_A_times: np.ndarray | None = None
+    bleed_A_kind: str | None = None
+    bleed_info: dict | None = None
 
     def save(self, path):
         save_audio(path, self.audio, self.sample_rate)
@@ -89,7 +103,8 @@ class _GraphPredictor:
         return self.network.predict(x, sr)
 
     def predict_with_graph(self, x, sr):
-        return self.network.predict(x, sr, return_graph=True)
+        y, A, times = self.network.predict(x, sr, return_graph=True)
+        return y, A, times, {"kind": "girnet_learned_edge"}
 
 
 class Separator:
@@ -136,18 +151,24 @@ class Separator:
         check_model_input(self.model, len(x))
         graph = getattr(self._predict, "predict_with_graph", None)
         A = times = None
+        info = {}
         if graph is None:
             y = validate_audio(self._predict(x, sr))
         else:
-            y, A, times = graph(x, sr)
+            out = graph(x, sr)
+            y, A, times = out[:3]
+            info = dict(out[3]) if len(out) > 3 else {}
             y = validate_audio(y)
         if y.shape != x.shape:
             raise ValueError(f"Model output must be {x.shape}, got {y.shape}")
         method = resolve_postprocess(self.postprocess, len(x))
         options = self.postprocess_options if method != "none" else {}
         out = postprocess_audio(x, y, method=method, sample_rate=sr, **options)
-        return Result(out, sr, self.model, method, y,
-                      None if A is None else A.mean(axis=0), A, times)
+        summary = info.pop("A", None)
+        if summary is None and A is not None:
+            summary = A.mean(axis=0)
+        kind = info.pop("kind", None if A is None else "learned_graph")
+        return Result(out, sr, self.model, method, y, summary, A, times, kind, info or None)
 
     def debleed(self, audio, sr=None):
         """Return cleaned waveform as (channels, samples), preserving order."""

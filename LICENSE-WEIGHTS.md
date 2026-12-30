@@ -25,7 +25,7 @@ author.
 
 ## Attribution
 
-Please cite the model papers (see the README) and the training data:
+Please cite the model papers (see the Citation section of the README; GIRNet and LDWT are under review) and the training data:
 
 > Z. Rafii, A. Liutkus, F.-R. Stöter, S. I. Mimilakis and R. Bittner,
 > "MUSDB18-HQ - an uncompressed version of MUSDB18", 2019, doi:10.5281/zenodo.3338373.
